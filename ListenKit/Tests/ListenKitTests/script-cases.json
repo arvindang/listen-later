@@ -1,0 +1,24 @@
+{
+  "speakable": [
+    ["prices rose 10.9% from 2024 to 2026.", "prices rose 10 point 9 percent from 2024 to 2026."],
+    ["After the U.S. and Israel attacked.", "After the US and Israel attacked."],
+    ["little impact in the U.S.", "little impact in the US."],
+    ["from $8.08 in January to $9.00 the next month.", "from 8 dollars and 8 cents in January to 9 dollars the next month."],
+    ["a $4.43 trillion budget.", "a 4 point 4 3 trillion dollars budget."],
+    ["up 43% and 12.08 cents.", "up 43 percent and 12 point 0 8 cents."],
+    ["to 41 GW in 2026.", "to 41 gigawatts in 2026."],
+    ["Version 3.5.1 is out.", "Version 3 point 5 point 1 is out."],
+    ["Meet at 9 a.m. tomorrow.", "Meet at 9 AM tomorrow."],
+    ["Fruit, e.g. apples.", "Fruit, for example, apples."]
+  ],
+  "sentences": [
+    ["One. Two! Three?", ["One.", "Two!", "Three?"]],
+    ["Mom shouting, “Don’t open the door!” and “My good pan!” Grandma ran.", ["Mom shouting, “Don’t open the door!” and “My good pan!”", "Grandma ran."]],
+    ["It fell in the U.S. because U.S. producers won.", ["It fell in the U.S. because U.S. producers won."]],
+    ["It fell in the U.S. The rest rose.", ["It fell in the U.S.", "The rest rose."]],
+    ["Dr. Smith met J. Doe. They spoke.", ["Dr. Smith met J. Doe.", "They spoke."]],
+    ["Costs rose 3.7% this year. Why?", ["Costs rose 3.7% this year.", "Why?"]],
+    ["He said “Remember the year the yams caught fire?” Of course you do.", ["He said “Remember the year the yams caught fire?”", "Of course you do."]],
+    ["No terminator here", ["No terminator here"]]
+  ]
+}
