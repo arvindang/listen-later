@@ -1,6 +1,23 @@
 {
-  "originHash" : "89caa74105e2d2e7423896c374d08c650c2bb6b34862219de98c900ad20e83f5",
+  "originHash" : "ef3a5f2c6f8e9334f42f4fdf9db996acc70d9b3b4f399bfa4d3721c6761f764f",
   "pins" : [
+    {
+      "identity" : "swift-readability",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/lake-of-fire/swift-readability",
+      "state" : {
+        "revision" : "d4f0824f5f4496791d01a83493ffccf3dd89c4cf"
+      }
+    },
+    {
+      "identity" : "swiftsoup",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/scinfu/SwiftSoup.git",
+      "state" : {
+        "revision" : "0f2673d141da653f5a0747525524dbed72dbc4ff",
+        "version" : "2.15.0"
+      }
+    },
     {
       "identity" : "xn-ptts",
       "kind" : "remoteSourceControl",

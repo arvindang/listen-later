@@ -3,7 +3,7 @@ options:
   bundleIdPrefix: com.arvindang
   createIntermediateGroups: true
   deploymentTarget:
-    iOS: "26.0"
+    iOS: "26.1"
 packages:
   ListenKit:
     path: ListenKit
@@ -32,8 +32,13 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
+    entitlements:
+      path: App/ListenLab.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.arvindang.listenlab]
     sources:
       - path: App/Sources
+      - path: Shared
       - path: App/Articles
         type: folder
         buildPhase: resources
@@ -43,11 +48,42 @@ targets:
     dependencies:
       - package: ListenKit
         product: ListenKit
+      - package: ListenKit
+        product: ArticleImport
       - package: ptts
         product: ptts
+      - target: ShareExtension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab
+        TARGETED_DEVICE_FAMILY: "1,2"
+        EXCLUDED_ARCHS: x86_64
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Listen Lab
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionJavaScriptPreprocessingFile: Preprocess
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.arvindang.listenlab]
+    sources:
+      - path: ShareExtension
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.share
         TARGETED_DEVICE_FAMILY: "1,2"
         EXCLUDED_ARCHS: x86_64
 schemes:

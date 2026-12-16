@@ -7,10 +7,13 @@ import UIKit
 
 @MainActor @Observable
 final class Lab {
-    struct Source: Identifiable, Hashable {
+    struct Source: Identifiable {
         let id: String
         let article: Article
-        let voice: String
+        var voice: String?
+        var site = "Listen Lab"
+        var image: UIImage?
+        var colors: ArticleColors
     }
 
     enum State: Equatable {
@@ -28,7 +31,10 @@ final class Lab {
     }
 
     private(set) var state = State.preparing("Starting")
-    private(set) var sources: [Source] = []
+    /// What is loaded in the player.
+    private(set) var source: Source?
+    /// Bundled articles for the speed and long-play tests.
+    private(set) var samples: [Source] = []
     private(set) var segments: [ScriptSegment] = []
     private(set) var phrases: [Phrase] = []
     private(set) var timings: [Int: [SpokenWord]] = [:]
@@ -42,42 +48,31 @@ final class Lab {
     private(set) var thermal = LabLog.thermal
     private(set) var memoryMB = LabLog.memoryMB
     private(set) var longTestEnds: Date?
-    var selected: Source.ID?
-    var voice = "Easton"
+    private(set) var voice = UserDefaults.standard.string(forKey: "voice") ?? "Easton"
     var engine = Engine.neuralEngine
     let player = Player()
+    @ObservationIgnored var onFinish: () -> Void = {}
 
     private var narrators: [Engine: PhononNarrator] = [:]
     private var rendering: Task<Void, Never>?
+    private var store: SegmentStore?
     private var started = false
     private var inBackground = false
     private var lap = 0
-    private let cushion = 3.0
-
-    var source: Source? { sources.first { $0.id == selected } }
-
-    /// The whole article's length: exact for what is rendered, estimated from the text for the rest.
-    var totalSeconds: Double {
-        let letters = segments.map { Double($0.text.count) }
-        let done = letters.prefix(reading.sentences).reduce(0, +)
-        let left = letters.dropFirst(reading.sentences).reduce(0, +)
-        return player.renderedSeconds + left * (done > 200 ? player.renderedSeconds / done : 0.066)
-    }
-
     private var models: URL { PhononModels.defaultDirectory }
 
     // MARK: - Set-up
 
+    init() { SegmentStore.removeAll() }
+
     func start() async {
         guard !started else { return }
         started = true
-        SegmentStore.removeAll()
-        sources = [("memories", "Harper"), ("bills", "Easton"), ("evolution", "Hugh")].compactMap { name, voice in
+        samples = [("memories", "Harper"), ("bills", "Easton"), ("evolution", "Hugh")].compactMap { name, voice in
             guard let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Articles"),
                   let article = try? JSONDecoder().decode(Article.self, from: Data(contentsOf: url)) else { return nil }
-            return Source(id: name, article: article, voice: voice)
+            return Source(id: name, article: article, voice: voice, colors: ArticleColors(article.title))
         }
-        select(sources.first?.id)
         do {
             state = .preparing("Copying the voice")
             let bundled = Bundle.main.url(forResource: "Models", withExtension: nil)!
@@ -101,31 +96,27 @@ final class Lab {
         if let job = ProcessInfo.processInfo.environment["LAB_RUN"] { await run(job) }
     }
 
-    func select(_ id: Source.ID?) {
-        guard let id, let source = sources.first(where: { $0.id == id }) else { return }
+    /// Loads an article without playing it.
+    func open(_ source: Source, at position: Player.Position = .init(segment: 0, time: 0)) {
+        guard let store = try? SegmentStore() else { return }
         stop()
-        selected = id
-        voice = source.voice
-        show(source)
-        player.load((try? SegmentStore())!, title: source.article.title)
-    }
-
-    private func show(_ source: Source) {
+        self.source = source
         segments = Script.segments(for: source.article)
         phrases = Phrases.split(segments)
         timings = [:]
-        activePhrase = 0
-        elapsed = 0
         reading = Reading()
+        player.load(store, title: source.article.title, site: source.site, artwork: source.image, estimates: segments.map(Self.estimate), at: position)
+        self.store = store
+        activePhrase = phrases.first { $0.segment == position.segment }?.id ?? 0
+        elapsed = player.elapsed
     }
 
-    func add(pasted text: String) {
-        let article = Article(pasted: text)
-        guard !article.blocks.isEmpty else { return }
-        let source = Source(id: UUID().uuidString, article: article, voice: voice)
-        sources.append(source)
-        select(source.id)
+    func close() {
+        stop()
+        source = nil
     }
+
+    nonisolated static func estimate(_ segment: ScriptSegment) -> Double { Double(segment.text.count) * 0.048 + segment.pauseAfter }
 
     func phaseChanged(_ phase: ScenePhase) {
         let background = phase == .background
@@ -137,61 +128,72 @@ final class Lab {
     // MARK: - Listening
 
     func playOrPause() {
-        if rendering == nil, reading.sentences == 0 { listen() } else { player.toggle() }
+        if rendering == nil { listen() } else { player.toggle() }
     }
 
+    /// Starts the voice and plays as soon as there is enough audio.
     /// - Parameter maxLead: stop rendering while this many seconds are waiting, so a long test keeps
     ///   rendering throughout instead of finishing in the first minute.
     func listen(maxLead: Double = .infinity) {
-        guard let store = try? SegmentStore(), let source = sources.first(where: { $0.id == selected }) else { return }
+        guard let store, let source else { return }
         rendering?.cancel()
-        player.load(store, title: source.article.title)
-        show(source)
         let segments = segments
-        let voice = VoiceID(rawValue: voice)
+        let voice = VoiceID(rawValue: source.voice ?? voice)
+        player.onFinish = { [weak self] in self?.finishedPlaying() }
+        player.play()
         rendering = Task {
+            while case .preparing = state { try? await Task.sleep(for: .milliseconds(100)) }
+            guard state == .ready, !Task.isCancelled else { return }
             let begin = ContinuousClock.now
             let pipeline = Pipeline()
-            for segment in segments {
+            while let next = player.nextMissing {
                 while player.lead > maxLead, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(250)) }
                 guard !Task.isCancelled else { return }
+                let segment = segments[next]
                 do {
                     let audio = try await renderWithFallback(segment, voice: voice, pipeline: pipeline)
                     guard !Task.isCancelled else { return }
                     try store.save(audio.samples, pause: segment.pauseAfter, id: segment.id)
                     timings[segment.id] = audio.words
-                    player.append(duration: audio.duration + segment.pauseAfter)
+                    player.add(segment.id, duration: audio.duration + segment.pauseAfter)
                 } catch {
+                    guard !Task.isCancelled else { return }
                     notice = "Rendering failed: \(error)"
                     LabLog.shared.write("render-failed", ["sentence": segment.id, "error": "\(error)"])
+                    player.pause()
+                    rendering = nil
                     return
                 }
                 let report = await pipeline.report
                 reading.speed = report.realtimeFactor
                 reading.rendered = report.rawSeconds
                 reading.sentences = report.segments
-                if reading.firstAudio == nil, player.lead >= cushion || segment.id == segments.count - 1 {
-                    reading.firstAudio = (ContinuousClock.now - begin) / .seconds(1)
-                    player.play()
-                }
+                if reading.firstAudio == nil { reading.firstAudio = (ContinuousClock.now - begin) / .seconds(1) }
             }
             reading.finishedIn = (ContinuousClock.now - begin) / .seconds(1)
-            player.finishedRendering()
             await log(pipeline, event: "article-rendered", source: source.id)
         }
-        player.onFinish = { [weak self] in self?.finishedPlaying() }
+    }
+
+    func renderAgain() {
+        guard let source else { return }
+        open(source, at: player.position())
+        listen()
     }
 
     func change(voice name: String) {
         voice = name
-        if reading.sentences > 0 { listen() }
+        UserDefaults.standard.set(name, forKey: "voice")
+        source?.voice = nil
+        if player.isPlaying { renderAgain() } else if let source { open(source, at: player.position()) }
     }
 
     func play(from phrase: Phrase) {
-        guard let words = timings[phrase.segment], words.indices.contains(phrase.range.lowerBound) else { return }
-        player.seek(to: .init(segment: phrase.segment, time: words[phrase.range.lowerBound].start))
+        let words = timings[phrase.segment] ?? []
+        let start = words.indices.contains(phrase.range.lowerBound) ? words[phrase.range.lowerBound].start : 0
+        player.seek(to: .init(segment: phrase.segment, time: start))
         track()
-        if !player.isPlaying { player.play() }
+        if !player.isPlaying { playOrPause() }
     }
 
     /// Keeps the highlighted phrase and the clock in step with what is heard. Runs only while on screen.
@@ -226,7 +228,7 @@ final class Lab {
             let audio = try await pipeline.render(segment, voice: voice, with: narrator(for: engine))
             activeEngine = engine
             return audio
-        } catch where engine == .neuralEngine {
+        } catch where engine == .neuralEngine && !Task.isCancelled {
             LabLog.shared.write("neural-engine-refused", ["sentence": segment.id, "error": "\(error)"])
             notice = "Neural Engine refused in the background, using the CPU"
             activeEngine = .cpu
@@ -246,6 +248,8 @@ final class Lab {
     func startLongTest(minutes: Double = 60) {
         longTestEnds = .now.addingTimeInterval(minutes * 60)
         lap = 0
+        guard let first = samples.first else { return }
+        open(first)
         LabLog.shared.write("long-test-started", ["minutes": minutes, "engine": engine.rawValue])
         listen(maxLead: 45)
     }
@@ -257,13 +261,11 @@ final class Lab {
     }
 
     private func finishedPlaying() {
-        LabLog.shared.write("article-played", ["source": selected ?? "", "stalls": player.stalls, "stalledSeconds": player.stalledSeconds])
-        guard let ends = longTestEnds else { return }
+        LabLog.shared.write("article-played", ["source": source?.id ?? "", "stalls": player.stalls, "stalledSeconds": player.stalledSeconds])
+        guard let ends = longTestEnds else { return onFinish() }
         guard ends > .now else { return stopLongTest() }
         lap += 1
-        let next = sources[lap % sources.count]
-        selected = next.id
-        voice = next.voice
+        open(samples[lap % samples.count])
         listen(maxLead: 45)
     }
 
@@ -293,14 +295,14 @@ final class Lab {
         case "bench":
             UIApplication.shared.isIdleTimerDisabled = true
             for engine in Engine.allCases {
-                for source in sources {
+                for source in samples {
                     do {
                         let narrator = try await narrator(for: engine)
                         let pipeline = Pipeline()
                         let t = ContinuousClock.now
                         var first: Double?
                         for segment in Script.segments(for: source.article) {
-                            _ = try await pipeline.render(segment, voice: VoiceID(rawValue: source.voice), with: narrator)
+                            _ = try await pipeline.render(segment, voice: VoiceID(rawValue: source.voice ?? voice), with: narrator)
                             first = first ?? (ContinuousClock.now - t) / .seconds(1)
                         }
                         await log(pipeline, event: "bench", source: source.id, extra: ["engine": engine.rawValue, "firstSentence": first ?? 0])
@@ -312,8 +314,6 @@ final class Lab {
             LabLog.shared.write("bench-done")
         case let job where job.hasPrefix("long:"):
             startLongTest(minutes: Double(job.dropFirst(5)) ?? 5)
-        case "listen":
-            listen()
         default: break
         }
     }

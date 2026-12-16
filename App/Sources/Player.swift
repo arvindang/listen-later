@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import Observation
+import UIKit
 
 /// Plays rendered sentences back to back. Counts any moment it runs out of audio.
 @MainActor @Observable
@@ -10,28 +11,40 @@ final class Player {
     private(set) var stalls = 0
     private(set) var stalledSeconds = 0.0
     var speed: Float = 1 { didSet { pitch.rate = speed; updateNowPlaying() } }
-    /// Seconds of audio rendered beyond the sentence now playing.
-    var lead: Double { durations[min(current, durations.count)...].reduce(0, +) }
+    /// Seconds of audio ready without a gap, from the sentence now playing.
+    var lead: Double {
+        var sum = 0.0
+        var i = current
+        while i < durations.count, rendered.contains(i) { sum += durations[i]; i += 1 }
+        return sum
+    }
 
     struct Position: Equatable {
         var segment: Int
         var time: Double
     }
 
-    /// Seconds rendered so far.
-    private(set) var renderedSeconds = 0.0
+    /// The whole article's length: exact for what is rendered, estimated for the rest.
+    private(set) var totalSeconds = 0.0
+    /// The sentence to render next: the first one missing from here on, then whatever was skipped.
+    var nextMissing: Int? {
+        durations.indices.dropFirst(current).first { !rendered.contains($0) } ?? durations.indices.first { !rendered.contains($0) }
+    }
 
     @ObservationIgnored var onFinish: () -> Void = {}
+    /// Called at the end of each sentence, on pause and after a jump.
+    @ObservationIgnored var onMove: (Position) -> Void = { _ in }
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let pitch = AVAudioUnitTimePitch()
     private var store: SegmentStore?
-    private var title = ""
+    private var info: [String: Any] = [:]
     private var durations: [Double] = []
+    private var rendered = Set<Int>()
+    private let cushion = 3.0
     private var scheduledUpTo = 0
     private var inFlight = 0
     private var generation = 0
-    private var complete = false
     private var stallStart: ContinuousClock.Instant?
     private let window = 8
     /// Where each scheduled sentence starts on the node's own clock, in seconds.
@@ -50,35 +63,37 @@ final class Player {
         setUpRemote()
     }
 
-    func load(_ store: SegmentStore, title: String) {
+    /// - Parameter estimates: expected length of each sentence, replaced as they are rendered.
+    func load(_ store: SegmentStore, title: String, site: String, artwork: UIImage?, estimates: [Double], at start: Position) {
         generation += 1
         node.stop()
+        self.store?.remove()
         self.store = store
-        self.title = title
-        durations = []
-        renderedSeconds = 0
-        current = 0
-        restart(at: Position(segment: 0, time: 0))
+        info = [MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: site]
+        if let artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { @Sendable _ in artwork }
+        }
+        durations = estimates
+        rendered = []
+        totalSeconds = estimates.reduce(0, +)
+        let start = estimates.indices.contains(start.segment) ? start : Position(segment: 0, time: 0)
+        current = start.segment
+        restart(at: start)
         stalls = 0
         stalledSeconds = 0
         stallStart = nil
-        complete = false
         isPlaying = false
     }
 
-    func append(duration: Double) {
-        durations.append(duration)
-        renderedSeconds += duration
+    func add(_ segment: Int, duration: Double) {
+        totalSeconds += duration - durations[segment]
+        durations[segment] = duration
+        rendered.insert(segment)
         fill()
     }
 
-    func finishedRendering() {
-        complete = true
-        checkEnd()
-    }
-
     func play() {
-        if complete, current >= durations.count, !durations.isEmpty { seek(to: Position(segment: 0, time: 0)) }
+        if current >= durations.count, !durations.isEmpty { seek(to: Position(segment: 0, time: 0)) }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try AVAudioSession.sharedInstance().setActive(true)
@@ -95,6 +110,7 @@ final class Player {
     func pause() {
         node.pause()
         isPlaying = false
+        onMove(position())
         updateNowPlaying()
     }
 
@@ -109,11 +125,12 @@ final class Player {
         current = target.segment
         restart(at: target)
         fill()
+        onMove(target)
         if wasPlaying { play() } else { updateNowPlaying() }
     }
 
     func seek(toSeconds seconds: Double) {
-        var left = min(max(0, seconds), max(0, renderedSeconds - 0.5))
+        var left = min(max(0, seconds), max(0, totalSeconds - 0.5))
         for (i, d) in durations.enumerated() {
             if left < d { return seek(to: Position(segment: i, time: left)) }
             left -= d
@@ -159,13 +176,17 @@ final class Player {
 
     private func fill() {
         guard let store else { return }
-        while scheduledUpTo < durations.count, inFlight < window {
-            let cut = starts.isEmpty ? resumeAt.time : 0
+        if inFlight == 0 {
+            // Starting from nothing: wait for a few seconds of audio, or the end of the article.
+            guard lead >= cushion || (current..<max(current, durations.count)).allSatisfy(rendered.contains) else { return }
+            nextStart = max(nextStart, nodeTime ?? nextStart)
+        }
+        while scheduledUpTo < durations.count, rendered.contains(scheduledUpTo), inFlight < window {
+            let cut = scheduledUpTo == resumeAt.segment && starts.isEmpty ? min(resumeAt.time, max(0, durations[scheduledUpTo] - 0.1)) : 0
             guard let buffer = store.buffer(scheduledUpTo, from: cut) else { return }
             if let start = stallStart {
                 stalledSeconds += (ContinuousClock.now - start) / .seconds(1)
                 stallStart = nil
-                nextStart = max(nextStart, nodeTime ?? nextStart)
                 LabLog.shared.write("stall-ended", ["sentence": scheduledUpTo, "totalStalled": stalledSeconds])
             }
             let g = generation
@@ -186,19 +207,18 @@ final class Player {
         current = index + 1
         starts[index - 1] = nil
         fill()
-        if inFlight == 0, !complete, isPlaying, stallStart == nil {
+        if inFlight == 0, current < durations.count, isPlaying, stallStart == nil {
             stalls += 1
             stallStart = .now
             LabLog.shared.write("stall", ["sentence": current])
         }
         updateNowPlaying()
-        checkEnd()
-    }
-
-    private func checkEnd() {
-        guard complete, !durations.isEmpty, current >= durations.count else { return }
-        isPlaying = false
-        onFinish()
+        if current >= durations.count {
+            isPlaying = false
+            onFinish()
+        } else {
+            onMove(Position(segment: current, time: 0))
+        }
     }
 
     // MARK: - System
@@ -237,12 +257,11 @@ final class Player {
     }
 
     private func updateNowPlaying() {
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: title,
-            MPMediaItemPropertyArtist: "Listen Lab",
-            MPMediaItemPropertyPlaybackDuration: renderedSeconds,
+        guard !info.isEmpty else { return }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info.merging([
+            MPMediaItemPropertyPlaybackDuration: totalSeconds,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(speed) : 0,
-        ]
+        ]) { $1 }
     }
 }

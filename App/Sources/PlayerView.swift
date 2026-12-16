@@ -2,18 +2,20 @@ import AVKit
 import ListenKit
 import SwiftUI
 
-struct LabView: View {
+struct PlayerView: View {
+    let library: Library
     @Bindable var lab: Lab
     @State private var sheet: Sheet?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dismiss) private var dismiss
 
     private enum Sheet: String, Identifiable {
-        case articles, readings
+        case queue, readings
         var id: String { rawValue }
     }
 
     private var title: String { lab.source?.article.title ?? "" }
-    private var colors: ArticleColors { ArticleColors(title) }
+    private var colors: ArticleColors { lab.source?.colors ?? ArticleColors("") }
 
     var body: some View {
         GeometryReader { geo in
@@ -21,7 +23,8 @@ struct LabView: View {
                 HStack(spacing: 48) {
                     VStack(spacing: 28) {
                         Spacer()
-                        Artwork(title: title, colors: colors, size: min(geo.size.width * 0.3, geo.size.height * 0.42))
+                        Artwork(title: title, image: lab.source?.image, colors: colors, size: min(geo.size.width * 0.3, geo.size.height * 0.42))
+                            .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
                         header(showsArtwork: false)
                         controls
                         Spacer()
@@ -32,7 +35,7 @@ struct LabView: View {
                 .padding(.horizontal, 48)
             } else {
                 VStack(spacing: 0) {
-                    header(showsArtwork: true).padding(.top, 12)
+                    header(showsArtwork: true).padding(.top, 30)
                     PhraseList(lab: lab)
                     controls.padding(.bottom, 8)
                 }
@@ -41,6 +44,12 @@ struct LabView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .overlay(alignment: .top) {
+            Button { dismiss() } label: {
+                Capsule().fill(.white.opacity(0.4)).frame(width: 40, height: 5).padding(.horizontal, 40).padding(.vertical, 10).contentShape(.rect)
+            }
+            .accessibilityLabel("Close Player")
+        }
         .background { Backdrop(colors: colors).animation(.smooth(duration: 0.8), value: title) }
         .overlay { status }
         .environment(\.colorScheme, .dark)
@@ -48,19 +57,20 @@ struct LabView: View {
         .statusBarHidden(false)
         .sheet(item: $sheet) { which in
             switch which {
-            case .articles: ArticlesView(lab: lab)
+            case .queue: QueueView(library: library).presentationDetents([.medium, .large])
             case .readings: ReadingsView(lab: lab)
             }
         }
+        .onChange(of: lab.source?.id) { if lab.source == nil { dismiss() } }
         .task(id: phase) { if phase == .active { await lab.follow() } }
     }
 
     private func header(showsArtwork: Bool) -> some View {
         HStack(spacing: 14) {
-            if showsArtwork { Artwork(title: title, colors: colors, size: 60) }
+            if showsArtwork { Artwork(title: title, image: lab.source?.image, colors: colors, size: 60) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).lineLimit(showsArtwork ? 2 : 3)
-                Text("Read by \(lab.voice)").font(.subheadline).foregroundStyle(.white.opacity(0.65))
+                Text(lab.source?.site ?? "").lineLimit(1).font(.subheadline).foregroundStyle(.white.opacity(0.65))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
@@ -79,7 +89,7 @@ struct LabView: View {
 
     private var controls: some View {
         VStack(spacing: 20) {
-            Scrubber(elapsed: lab.elapsed, ready: lab.player.renderedSeconds, total: lab.totalSeconds, speed: lab.player.speed) {
+            Scrubber(elapsed: lab.elapsed, total: lab.player.totalSeconds, speed: lab.player.speed) {
                 lab.player.seek(toSeconds: $0)
                 lab.track()
             }
@@ -97,11 +107,10 @@ struct LabView: View {
                 Button("Forward 15 seconds", systemImage: "goforward.15") { lab.player.skip(15); lab.track() }.font(.title)
                 Spacer()
             }
-            .disabled(lab.state != .ready)
             HStack {
                 SpeedButton(player: lab.player).frame(maxWidth: .infinity)
                 RoutePicker().frame(width: 44, height: 44).frame(maxWidth: .infinity)
-                Button("Articles", systemImage: "list.bullet") { sheet = .articles }
+                Button("Queue", systemImage: "list.bullet") { sheet = .queue }
                     .font(.title3.weight(.semibold)).frame(width: 44, height: 44).frame(maxWidth: .infinity)
             }
             .foregroundStyle(.white.opacity(0.75))
@@ -158,7 +167,8 @@ private struct PhraseList: View {
                                startPoint: .top, endPoint: .bottom)
             }
             .onChange(of: lab.activePhrase) { if !browsing { center(proxy) } }
-            .onChange(of: lab.selected) { browsing = false; proxy.scrollTo(0, anchor: anchor) }
+            .onChange(of: lab.source?.id) { browsing = false; proxy.scrollTo(lab.activePhrase, anchor: anchor) }
+            .onAppear { proxy.scrollTo(lab.activePhrase, anchor: anchor) }
             .onChange(of: browsing) { if !browsing { center(proxy) } }
             .onScrollPhaseChange { _, new in
                 if new == .interacting {
@@ -197,7 +207,6 @@ private struct PhraseList: View {
 
 private struct Scrubber: View {
     let elapsed: Double
-    let ready: Double
     let total: Double
     let speed: Float
     let seek: (Double) -> Void
@@ -209,7 +218,6 @@ private struct Scrubber: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.18))
-                    Capsule().fill(.white.opacity(0.16)).frame(width: width(ready, geo))
                     Capsule().fill(.white.opacity(dragged == nil ? 0.75 : 1)).frame(width: width(shown, geo))
                 }
                 .frame(height: dragged == nil ? 7 : 13)
@@ -218,7 +226,7 @@ private struct Scrubber: View {
                 .contentShape(.rect.inset(by: -12))
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { dragged = min(max(0, $0.location.x / geo.size.width) * total, ready) }
+                        .onChanged { dragged = min(max(0, $0.location.x / geo.size.width) * total, total) }
                         .onEnded { _ in
                             if let dragged { seek(dragged) }
                             dragged = nil
@@ -290,49 +298,6 @@ private struct RoutePicker: UIViewRepresentable {
 
 // MARK: - Sheets
 
-private struct ArticlesView: View {
-    let lab: Lab
-    @State private var text = ""
-    @State private var pasting = false
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List(lab.sources) { source in
-                Button {
-                    if source.id != lab.selected {
-                        lab.select(source.id)
-                        lab.listen()
-                    }
-                    dismiss()
-                } label: {
-                    HStack(spacing: 14) {
-                        Artwork(title: source.article.title, colors: ArticleColors(source.article.title), size: 48)
-                        Text(source.article.title).font(.headline).foregroundStyle(.primary).lineLimit(2)
-                        Spacer()
-                        if source.id == lab.selected { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.secondary) }
-                    }
-                }
-            }
-            .disabled(lab.state != .ready)
-            .navigationTitle("Articles").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) { Button("Paste Text", systemImage: "plus") { pasting = true } }
-            }
-            .navigationDestination(isPresented: $pasting) {
-                TextEditor(text: $text).padding(.horizontal)
-                    .navigationTitle("Paste Text").navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Add") { lab.add(pasted: text); lab.listen(); dismiss() }.disabled(text.isEmpty || lab.state != .ready)
-                        }
-                    }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
 private struct ReadingsView: View {
     @Bindable var lab: Lab
 
@@ -349,7 +314,7 @@ private struct ReadingsView: View {
                         Text("Neural Engine").tag(Engine.neuralEngine)
                         Text("CPU").tag(Engine.cpu)
                     }
-                    Button("Render Again") { lab.listen() }
+                    Button("Render Again") { lab.renderAgain() }
                 } footer: {
                     if let notice = lab.notice { Text(notice) }
                 }

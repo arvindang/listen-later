@@ -11,6 +11,8 @@ struct SegmentStore: Sendable {
                                                 attributes: [.protectionKey: FileProtectionType.none])
     }
 
+    func remove() { try? FileManager.default.removeItem(at: directory) }
+
     static func removeAll() {
         try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "segments"))
     }

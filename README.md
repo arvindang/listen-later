@@ -16,7 +16,8 @@ again, or `xcodegen generate`, after changing `project.yml` or adding files.
 
 ## What's here
 
-- `App/`: ListenLab, the test app
+- `App/`: ListenLab, the app
+- `ShareExtension/`: the share sheet card, which hands links over through `Shared/Inbox.swift`
 - `ListenKit/`: text, voice, clean-up, loudness and word timing, plus the `listen-render` command. Test with `swift test`
 - `docs/PLAN.md`: the plan and what's left. `docs/RESEARCH.md`: the evidence behind it
 

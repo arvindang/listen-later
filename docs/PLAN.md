@@ -113,7 +113,13 @@ Phonon doesn't report when each word is spoken, so `WordTiming` estimates it fro
 the pauses in the audio. Checked against Whisper on three articles, words land about 0.1 s off (median),
 and 92 to 96% are within 0.3 s.
 
-Artwork and colours come from the title for now. Use the article's lead image once extraction exists.
+Artwork and colours come from the article's lead image, or from its title if there isn't one.
+
+Home, Queue and the mini player follow Apple Podcasts.
+
+**Posts on X.** Posts, long posts and X Articles come through in full without signing in, from X's embed data and its
+public page. Neither is a documented API, so this can break. A short post with a link saves the linked article
+instead. Threads bring in only the shared post.
 
 ## Podcast feed
 
@@ -151,9 +157,9 @@ because their phone does the rendering. Offline voice and no account are also se
 CloudKit needs every field optional or defaulted and allows no unique constraints, so duplicates are
 merged by canonical URL.
 
-- **Article**: url, canonicalURL, title, author, site, publishedAt, savedAt, heroImageURL, blocks,
-  wordCount, state (inbox, library, archived), isFavorite, readPosition, listenSegment, summary, tags
-- **QueueItem**: article, sortKey, addedAt
+- **SavedArticle**: link, source, title, author, site, excerpt, publishedAt, savedAt, text, image, duration, resume
+  position, playedAt, finishedAt, queueOrder. The queue is a number on the article, not a separate type, so the same
+  article can't be queued twice. Still to add: favorites, summary, tags
 - **Feed**: url, title, siteURL, autoQueue, lastFetchedAt, etag
 - **Highlight**: article, block and text range, note, createdAt
 - **AudioAsset** (local store, not synced): articleID, segment, voice, file, duration
@@ -175,18 +181,19 @@ merged by canonical URL.
 and pricing then need rethinking.
 
 ### 1. Save, read, listen
-- [ ] Project, app, and share extension
-- [ ] Extraction with a test set of 20 real articles from sites you read
+- [x] Project, app, and share extension
+- [x] Extraction. Test any link with `swift run --package-path ListenKit article-import -v <link>`
 - [ ] Reader: type size, font, line width, light, sepia and dark
 - [ ] Narration with render-ahead, clean-up and a system voice as fallback
-- [ ] Speed, skip 15 seconds, sentence highlight, tap to jump, lock screen controls, resume
+- [x] Speed, skip 15 seconds, sentence highlight, tap to jump, lock screen controls, resume
 
 **Done when** you can share an article from Safari and hear it on a walk, phone locked, with no pause.
 
 ### 2. The queue
-- [ ] Play Next, Play Last, reorder, auto-advance
+- [x] Play Next, Play Last, reorder, auto-advance
 - [ ] Next two articles rendered ahead, with a storage limit
-- [ ] Mini player, sleep timer, headphone controls
+- [x] Mini player
+- [ ] Sleep timer, headphone controls
 
 **Done when** three articles play back to back with the phone locked and no gaps or stalls.
 
