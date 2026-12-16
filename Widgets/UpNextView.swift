@@ -107,7 +107,9 @@ struct UpNextView: View {
 
     private func list(_ items: [Shelf.Item], count: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(items.prefix(count)) { item in
+            // Rows keep their place rather than follow their article. A tapped one moves to the top, and
+            // if its button went with it the widget would keep showing the old list.
+            ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
                 HStack(spacing: 10) {
                     row(item, cover: 44)
                     Button(intent: PlayIntent(item.id, play: true)) {
