@@ -8,6 +8,15 @@ struct ArticleView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        // It can be cleared, or deleted on another device, while it is open.
+        if article.modelContext == nil || article.isDeleted {
+            ContentUnavailableView("No Longer in Your Library", systemImage: "trash")
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 header.padding(.bottom, 10)
@@ -26,7 +35,7 @@ struct ArticleView: View {
                     } description: {
                         Text(failure)
                     } actions: {
-                        Button("Try Again") { Task { await library.load(article) } }.buttonStyle(.borderedProminent)
+                        Button("Try Again") { Task { _ = await library.load(article) } }.buttonStyle(.borderedProminent)
                         if let url = article.url { Button("Open Original") { openURL(url) } }
                     }
                 } else {
@@ -55,13 +64,20 @@ struct ArticleView: View {
             }
             .multilineTextAlignment(.center)
             if article.isReady {
+                let state = library.state(of: article)
+                if state == .played {
+                    Label("Played", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                }
                 HStack(spacing: 12) {
                     Button { library.play(article) } label: {
-                        Label(library.isPlaying(article) ? "Pause" : article.isStarted ? "Resume · \(article.length)" : "Play · \(article.length)",
-                              systemImage: library.isPlaying(article) ? "pause.fill" : "play.fill")
+                        Label(state == .played ? state.action : "\(state.action) · \(article.length)",
+                              systemImage: state == .played ? "arrow.counterclockwise" : state.icon)
                             .font(.headline).frame(maxWidth: 260).padding(.vertical, 5)
+                            .foregroundStyle(state == .playing ? .white : .purple)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(state == .playing ? .purple : state == .paused ? .clear : .purple.opacity(0.16))
+                    .overlay { if state == .paused { Capsule().strokeBorder(.purple.opacity(0.7), lineWidth: 1.5).allowsHitTesting(false) } }
                     if article !== library.nowPlaying {
                         let queued = article.queueOrder != nil
                         Button(queued ? "Remove from Queue" : "Add to Queue", systemImage: queued ? "checkmark" : "text.badge.plus") {

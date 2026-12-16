@@ -54,7 +54,13 @@ final class Lab {
     @ObservationIgnored var onFinish: () -> Void = {}
 
     private var narrators: [Engine: PhononNarrator] = [:]
-    private var rendering: Task<Void, Never>?
+    @ObservationIgnored private let cache: NarrationCache
+    @ObservationIgnored private let warmup = AudioWarmup()
+    @ObservationIgnored private var restoring: Task<Void, Never>?
+    @ObservationIgnored private var rendering: Task<Void, Never>?
+    @ObservationIgnored private var prefetchID: UUID?
+    @ObservationIgnored private var maxLead = Double.infinity
+    private let diagnosticRun: Bool
     private var store: SegmentStore?
     private var started = false
     private var inBackground = false
@@ -63,7 +69,20 @@ final class Lab {
 
     // MARK: - Set-up
 
-    init() { SegmentStore.removeAll() }
+    init() {
+        let environment = ProcessInfo.processInfo.environment
+        diagnosticRun = ["LAB_ADD", "LAB_RUN", "XCTestConfigurationFilePath"].contains { environment[$0] != nil }
+            || NSClassFromString("XCTestCase") != nil
+        cache = diagnosticRun ? NarrationCache(root: URL.temporaryDirectory.appending(path: "LabNarrations")) : NarrationCache()
+        if !diagnosticRun {
+            Task.detached(priority: .background) {
+                // Previous builds used an unprotected, per-session cache.
+                try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "segments"))
+            }
+        }
+        player.onNeedAudio = { [weak self] in self?.renderCurrent() }
+        player.onFinish = { [weak self] in self?.finishedPlaying() }
+    }
 
     func start() async {
         guard !started else { return }
@@ -75,7 +94,9 @@ final class Lab {
         }
         do {
             state = .preparing("Copying the voice")
-            let bundled = Bundle.main.url(forResource: "Models", withExtension: nil)!
+            guard let bundled = Bundle.main.url(forResource: "Models", withExtension: nil) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
             let models = models
             try await Task.detached { _ = try PhononModels.install(bundled: bundled, to: models) }.value
             let first = Phonon.needsCompiling(models)
@@ -88,18 +109,26 @@ final class Lab {
             LabLog.shared.write("loaded", ["seconds": loadSeconds, "firstTime": first, "device": Self.device,
                                            "os": UIDevice.current.systemVersion, "installedMB": Self.size(of: models)])
         } catch {
+            if player.nextMissing != nil { player.pause() }
             state = .failed("\(error)")
+            started = false
             LabLog.shared.write("load-failed", ["error": "\(error)"])
             return
         }
+        if player.isPlaying, player.nextMissing != nil { renderCurrent() } else { warmIfIdle() }
         monitor()
         if let job = ProcessInfo.processInfo.environment["LAB_RUN"] { await run(job) }
     }
 
     /// Loads an article without playing it.
-    func open(_ source: Source, at position: Player.Position = .init(segment: 0, time: 0)) {
-        guard let store = try? SegmentStore() else { return }
+    func open(_ source: Source, at position: Player.Position = .init(segment: 0, time: 0), replace: Bool = false) {
         stop()
+        let id = UUID(uuidString: source.id) ?? UUID()
+        let entry = cache.entry(id: id, article: source.article, voice: source.voice ?? voice)
+        let store = SegmentStore(entry: entry)
+        maxLead = .infinity
+        // An oversized active article may evict a prepared queue entry. Recheck on every handoff.
+        warmup.reset()
         self.source = source
         segments = Script.segments(for: source.article)
         phrases = Phrases.split(segments)
@@ -109,11 +138,32 @@ final class Lab {
         self.store = store
         activePhrase = phrases.first { $0.segment == position.segment }?.id ?? 0
         elapsed = player.elapsed
+        restoring = Task {
+            guard !Task.isCancelled else { return }
+            if replace { await cache.remove(entry) }
+            guard !Task.isCancelled else { return }
+            let cached = await cache.restore(entry, count: segments.count)
+            guard !Task.isCancelled else { return }
+            timings = cached.mapValues(\.words)
+            player.restore(cached.mapValues(\.duration))
+            elapsed = player.elapsed
+            await cache.trim(keep: [entry])
+            if !Task.isCancelled { warmIfIdle() }
+        }
     }
 
     func close() {
         stop()
+        player.unload()
         source = nil
+        store = nil
+        timings = [:]
+        warmup.reset()
+        Task { [weak self] in
+            guard let self, store == nil else { return }
+            await cache.trim()
+        }
+        warmIfIdle()
     }
 
     nonisolated static func estimate(_ segment: ScriptSegment) -> Double { Double(segment.text.count) * 0.048 + segment.pauseAfter }
@@ -127,24 +177,42 @@ final class Lab {
 
     // MARK: - Listening
 
-    func playOrPause() {
-        if rendering == nil { listen() } else { player.toggle() }
+    func playOrPause() { player.toggle() }
+
+    func listen(maxLead: Double = .infinity) {
+        self.maxLead = maxLead
+        player.play()
     }
 
-    /// Starts the voice and plays as soon as there is enough audio.
-    /// - Parameter maxLead: stop rendering while this many seconds are waiting, so a long test keeps
-    ///   rendering throughout instead of finishing in the first minute.
-    func listen(maxLead: Double = .infinity) {
-        guard let store, let source else { return }
-        rendering?.cancel()
-        let segments = segments
+    // Phonon has a mutable voice. Wait for a cancelled sentence to unwind before switching voices.
+    private func replaceWorker(prefetching id: UUID? = nil, _ work: @escaping @MainActor () async -> Void) {
+        let previous = rendering
+        previous?.cancel()
+        prefetchID = id
+        rendering = Task(priority: id == nil ? .userInitiated : .utility) {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await work()
+            guard !Task.isCancelled else { return }
+            rendering = nil
+            prefetchID = nil
+            if player.isPlaying, player.nextMissing != nil { renderCurrent() } else { warmIfIdle() }
+        }
+    }
+
+    private func renderCurrent() {
+        if case .failed = state {
+            // Try the voice again. start() pauses the player if it still can't load.
+            Task { await start() }
+            return
+        }
+        guard state == .ready, let store, let source else { return }
+        if let rendering, !rendering.isCancelled, prefetchID == nil { return }
         let voice = VoiceID(rawValue: source.voice ?? voice)
-        player.onFinish = { [weak self] in self?.finishedPlaying() }
-        player.play()
-        rendering = Task {
-            while case .preparing = state { try? await Task.sleep(for: .milliseconds(100)) }
-            guard state == .ready, !Task.isCancelled else { return }
+        replaceWorker { [self] in
             let begin = ContinuousClock.now
+            await restoring?.value
+            guard !Task.isCancelled else { return }
             let pipeline = Pipeline()
             while let next = player.nextMissing {
                 while player.lead > maxLead, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(250)) }
@@ -152,19 +220,20 @@ final class Lab {
                 let segment = segments[next]
                 do {
                     let audio = try await renderWithFallback(segment, voice: voice, pipeline: pipeline)
-                    guard !Task.isCancelled else { return }
-                    try store.save(audio.samples, pause: segment.pauseAfter, id: segment.id)
-                    timings[segment.id] = audio.words
-                    player.add(segment.id, duration: audio.duration + segment.pauseAfter)
+                    guard let saved = try await cache.save(audio, pause: segment.pauseAfter, id: next,
+                                                           in: store.entry, active: store.entry),
+                          !Task.isCancelled else { return }
+                    timings[next] = saved.words
+                    player.add(next, duration: saved.duration)
                 } catch {
                     guard !Task.isCancelled else { return }
                     notice = "Rendering failed: \(error)"
-                    LabLog.shared.write("render-failed", ["sentence": segment.id, "error": "\(error)"])
+                    LabLog.shared.write("render-failed", ["sentence": next, "error": "\(error)"])
                     player.pause()
-                    rendering = nil
                     return
                 }
                 let report = await pipeline.report
+                guard !Task.isCancelled else { return }
                 reading.speed = report.realtimeFactor
                 reading.rendered = report.rawSeconds
                 reading.sentences = report.segments
@@ -175,17 +244,78 @@ final class Lab {
         }
     }
 
+    // MARK: - Pre-rendering
+
+    func setUpcoming(_ articles: [SavedArticle]) {
+        guard !diagnosticRun else { return }
+        warmup.update(articles, excluding: source?.id)
+        warmIfIdle()
+    }
+
+    func preRender(_ article: SavedArticle) {
+        guard !diagnosticRun, let job = AudioWarmup.Job(article) else { return }
+        warmup.add(job)
+        warmIfIdle()
+    }
+
+    func removeAudio(for id: UUID) {
+        warmup.remove(id)
+        if prefetchID == id {
+            // Cancellation also reaches a save already waiting to enter the cache actor.
+            rendering?.cancel()
+            warmIfIdle()
+        }
+        Task { await cache.remove(article: id) }
+    }
+
+    private func warmIfIdle() {
+        guard !diagnosticRun, longTestEnds == nil, state == .ready,
+              rendering == nil || rendering?.isCancelled == true,
+              let job = warmup.next(excluding: source?.id) else { return }
+        let entry = job.entry(in: cache, voice: voice)
+        let queue = warmup.queue
+        let keep = Set(queue.map { $0.entry(in: cache, voice: voice) })
+        let voice = VoiceID(rawValue: voice)
+        replaceWorker(prefetching: job.id) { [self] in
+            let script = await Task.detached(priority: .utility) { Script.segments(for: job.article) }.value
+            let cached = await cache.restore(entry, count: script.count)
+            let pipeline = Pipeline()
+            do {
+                for segment in script where cached[segment.id] == nil {
+                    guard !Task.isCancelled, warmup.queue == queue, warmup.next(excluding: source?.id) == job else { return }
+                    let audio = try await renderWithFallback(segment, voice: voice, pipeline: pipeline)
+                    guard !Task.isCancelled, warmup.queue == queue, warmup.next(excluding: source?.id) == job else { return }
+                    if try await cache.save(audio, pause: segment.pauseAfter, id: segment.id,
+                                            in: entry, active: store?.entry, protecting: keep) == nil { break }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                LabLog.shared.write("pre-render-failed", ["error": "\(error)"])
+            }
+            if !Task.isCancelled { warmup.finish(job) }
+        }
+    }
+
     func renderAgain() {
         guard let source else { return }
-        open(source, at: player.position())
+        open(source, at: player.position(), replace: true)
         listen()
     }
 
     func change(voice name: String) {
+        guard name != voice || source?.voice != nil else { return }
         voice = name
         UserDefaults.standard.set(name, forKey: "voice")
+        warmup.reset()
         source?.voice = nil
-        if player.isPlaying { renderAgain() } else if let source { open(source, at: player.position()) }
+        if let source {
+            let wasPlaying = player.isPlaying
+            open(source, at: player.position())
+            if wasPlaying { listen() }
+        } else {
+            rendering?.cancel()
+            warmIfIdle()
+        }
     }
 
     func play(from phrase: Phrase) {
@@ -218,7 +348,8 @@ final class Lab {
 
     func stop() {
         rendering?.cancel()
-        rendering = nil
+        restoring?.cancel()
+        prefetchID = nil
         player.pause()
     }
 

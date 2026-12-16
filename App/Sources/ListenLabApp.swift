@@ -3,30 +3,32 @@ import SwiftUI
 
 @main
 struct ListenLabApp: App {
-    @State private var lab: Lab
-    @State private var library: Library
-    private let container: ModelContainer
+    @State private var session: LibrarySession?
     @Environment(\.scenePhase) private var phase
 
     init() {
-        // LAB_ADD runs on an empty throwaway library, so test links never reach the real one.
-        let test = ProcessInfo.processInfo.environment["LAB_ADD"] != nil
-        // Without .none, SwiftData puts the library in the App Group, where iOS can end the app for holding it open in the background.
-        container = try! ModelContainer(for: SavedArticle.self, configurations: ModelConfiguration(isStoredInMemoryOnly: test, groupContainer: .none))
-        let lab = Lab()
-        _lab = State(initialValue: lab)
-        _library = State(initialValue: Library(context: container.mainContext, lab: lab))
+        _session = State(initialValue: try? LibrarySession())
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView(library: library, lab: lab)
-                .task { await lab.start() }
-                .onChange(of: phase, initial: true) { _, new in
-                    lab.phaseChanged(new)
-                    if new == .active { library.refresh() }
+            if let session {
+                RootView(library: session.library, lab: session.library.lab, feeds: session.feeds)
+                    .modelContainer(session.store.container)
+                    .task { if !LibrarySession.testing { await session.library.lab.start() } }
+                    .onChange(of: phase, initial: true) { _, new in session.phaseChanged(new) }
+            } else {
+                ContentUnavailableView {
+                    Label("Couldn’t Open Your Library", systemImage: "books.vertical")
+                } description: {
+                    Text("Check available storage and try again. Your library hasn’t been reset.")
+                } actions: {
+                    Button("Try Again") { session = try? LibrarySession() }
                 }
+            }
         }
-        .modelContainer(container)
+        .backgroundTask(.appRefresh(LibrarySession.refreshID)) { [session] in
+            await session?.refreshInBackground()
+        }
     }
 }

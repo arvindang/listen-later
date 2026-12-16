@@ -3,28 +3,44 @@ import SwiftUI
 
 struct HomeView: View {
     let library: Library
+    @Binding var path: [SavedArticle]
     @Query(sort: \SavedArticle.savedAt, order: .reverse) private var articles: [SavedArticle]
     @State private var adding = false
+    @State private var clearing = false
+    @State private var showingSync = false
     @Environment(\.dynamicTypeSize) private var type
 
     /// What you started, then the queue.
     private var upNext: [SavedArticle] {
         let started = articles.filter { $0.isStarted && $0.queueOrder == nil && $0.isReady }.sorted { ($0.playedAt ?? .distantPast) > ($1.playedAt ?? .distantPast) }
-        let queued = articles.filter { $0.queueOrder != nil && $0.isReady }.sorted { $0.queueOrder! < $1.queueOrder! }
+        let queued = articles.filter { $0.queueOrder != nil && $0.isReady }.sorted(using: Library.queueSort)
         return started.prefix(3) + queued
     }
 
     var body: some View {
-        NavigationStack {
+        let played = articles.count(where: \.isPlayed)
+        NavigationStack(path: $path) {
             Group {
                 if articles.isEmpty { EmptyLibrary { adding = true } } else { feed }
             }
             .navigationTitle("Home")
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { Button("Add Article", systemImage: "plus") { adding = true } }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Add Article", systemImage: "plus") { adding = true }
+                    Menu("More", systemImage: "ellipsis") {
+                        Button("iCloud Sync", systemImage: library.syncIssue == nil ? "icloud" : "exclamationmark.icloud") { showingSync = true }
+                        Button("Clear All Played", systemImage: "trash", role: .destructive) { clearing = true }.disabled(played == 0)
+                    }
+                    .confirmationDialog("Delete \(played) played \(played == 1 ? "article" : "articles")?", isPresented: $clearing, titleVisibility: .visible) {
+                        Button("Clear All Played", role: .destructive, action: library.clearPlayed)
+                    } message: {
+                        Text("They’ll be removed from your library\(library.cloudEnabled ? " on all your devices" : ""). This can’t be undone.")
+                    }
+                }
             }
             .navigationDestination(for: SavedArticle.self) { ArticleView(article: $0, library: library) }
             .sheet(isPresented: $adding) { AddView(library: library) }
+            .sheet(isPresented: $showingSync) { LibrarySyncView(library: library) }
         }
     }
 
@@ -109,8 +125,10 @@ private struct Tile: View {
     let library: Library
 
     var body: some View {
+        let state = library.state(of: article)
         VStack(alignment: .leading, spacing: 8) {
             Artwork(article)
+                .opacity(state == .played ? 0.45 : 1)
                 .overlay {
                     if !article.isReady {
                         RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.black.opacity(0.4))
@@ -120,18 +138,26 @@ private struct Tile: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if library.isPlaying(article) {
-                        Image(systemName: "waveform").symbolEffect(.variableColor.iterative).font(.footnote.bold()).foregroundStyle(.white)
-                            .padding(8).background(.black.opacity(0.55), in: .circle).padding(8)
+                    switch state {
+                    case .new: EmptyView()
+                    case .playing: badge("waveform").symbolEffect(.variableColor.iterative)
+                    case .paused: badge("pause.fill")
+                    case .played: badge("checkmark")
                     }
                 }
             VStack(alignment: .leading, spacing: 2) {
                 Text(article.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    .foregroundStyle(state == .played ? .secondary : .primary)
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+
+    private func badge(_ icon: String) -> some View {
+        Image(systemName: icon).font(.footnote.bold()).foregroundStyle(.white)
+            .frame(width: 32, height: 32).background(.black.opacity(0.55), in: .circle).padding(8)
     }
 
     private var detail: String {
@@ -140,10 +166,16 @@ private struct Tile: View {
     }
 }
 
+extension Artwork {
+    init(_ article: SavedArticle, size: CGFloat? = nil) {
+        self.init(title: article.title, image: article.picture, colors: article.colors, size: size)
+    }
+}
+
 extension SavedArticle {
     var length: String {
-        if finishedAt != nil { return "Played" }
-        let time = Duration.seconds(max(60, secondsLeft)).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+        if isPlayed { return "Played" }
+        let time = shortTime(secondsLeft)
         return isStarted ? time + " left" : time
     }
 
@@ -156,25 +188,65 @@ struct PlayPill: View {
     var onColor = false
 
     var body: some View {
-        let playing = library.isPlaying(article)
+        let state = library.state(of: article)
         Button { library.play(article) } label: {
             HStack(spacing: 7) {
-                Image(systemName: playing ? "pause.fill" : "play.fill").contentTransition(.symbolEffect(.replace))
-                if article.isStarted, article.duration > 0 {
+                Image(systemName: state.icon).contentTransition(.symbolEffect(.replace))
+                if state == .playing || state == .paused {
                     Capsule().fill(.primary.opacity(0.25)).frame(width: 34, height: 4)
-                        .overlay(alignment: .leading) { Capsule().frame(width: 34 * min(1, article.playedSeconds / article.duration), height: 4) }
+                        .overlay(alignment: .leading) { Capsule().frame(width: 34 * article.progress, height: 4) }
                 }
                 Text(article.length).monospacedDigit()
             }
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 13).frame(minHeight: 32)
-            .foregroundStyle(onColor ? article.colors.deep : .purple)
-            .background(onColor ? AnyShapeStyle(.white) : AnyShapeStyle(.purple.opacity(0.14)), in: .capsule)
+            .foregroundStyle(foreground(state))
+            .background(background(state), in: .capsule)
+            .overlay { if state == .paused { Capsule().strokeBorder(tint.opacity(0.7), lineWidth: 1.5) } }
             .contentShape(.capsule.inset(by: -6))
+            .animation(.default, value: state)
         }
         .buttonStyle(.plain)
         .disabled(!article.isReady)
-        .accessibilityLabel("\(playing ? "Pause" : "Play"), \(article.length)")
+        .accessibilityLabel("\(state.action), \(article.length)")
+    }
+
+    private var tint: Color { onColor ? .white : .purple }
+
+    private func foreground(_ state: Library.PlayState) -> Color {
+        switch state {
+        case .new: tint
+        case .playing: onColor ? article.colors.deep : .white
+        case .paused: tint
+        case .played: onColor ? .white.opacity(0.7) : .secondary
+        }
+    }
+
+    private func background(_ state: Library.PlayState) -> Color {
+        switch state {
+        case .new: tint.opacity(onColor ? 0.22 : 0.14)
+        case .playing: tint
+        case .paused, .played: .clear
+        }
+    }
+}
+
+extension Library.PlayState {
+    var icon: String {
+        switch self {
+        case .new, .paused: "play.fill"
+        case .playing: "pause.fill"
+        case .played: "checkmark"
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .new: "Play"
+        case .playing: "Pause"
+        case .paused: "Resume"
+        case .played: "Play Again"
+        }
     }
 }
 
@@ -191,9 +263,13 @@ struct ArticleMenu: View {
                 Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { library.playLast(article) }
             }
             if article.queueOrder != nil { Button("Remove from Queue", systemImage: "text.badge.minus") { library.unqueue(article) } }
-            if article.finishedAt == nil { Button("Mark as Played", systemImage: "checkmark.circle") { library.markPlayed(article) } }
+            if article.isPlayed {
+                Button("Mark as Unplayed", systemImage: "circle") { library.markUnplayed(article) }
+            } else {
+                Button("Mark as Played", systemImage: "checkmark.circle") { library.markPlayed(article) }
+            }
         } else if article.failure != nil {
-            Button("Try Again", systemImage: "arrow.clockwise") { Task { await library.load(article) } }
+            Button("Try Again", systemImage: "arrow.clockwise") { Task { _ = await library.load(article) } }
         }
         if let url = article.url, url.scheme != nil {
             Divider()

@@ -117,6 +117,11 @@ Artwork and colours come from the article's lead image, or from its title if the
 
 Home, Queue and the mini player follow Apple Podcasts.
 
+**Widgets.** Up Next comes in small, medium, large and (iPad) extra large; the Lock Screen has circular, rectangular and
+inline. They show what's playing, then what you started, the queue, and the newest unplayed articles. Widgets can't open the
+library, so the app writes a short `Shelf` and cover thumbnails to the App Group. Play buttons run in the app, in the
+background, without opening it.
+
 **Posts on X.** Posts, long posts and X Articles come through in full without signing in, from X's embed data and its
 public page. Neither is a documented API, so this can break. A short post with a link saves the linked article
 instead. Threads bring in only the shared post.
@@ -191,23 +196,24 @@ and pricing then need rethinking.
 
 ### 2. The queue
 - [x] Play Next, Play Last, reorder, auto-advance
-- [ ] Next two articles rendered ahead, with a storage limit
+- [x] Next two articles rendered ahead, with a storage limit
 - [x] Mini player
+- [x] Home Screen and Lock Screen widgets
 - [ ] Sleep timer, headphone controls
 
 **Done when** three articles play back to back with the phone locked and no gaps or stalls.
 
 ### 3. iCloud and iPad
-- [ ] CloudKit sync, duplicate merging, position conflicts (latest wins)
+- [ ] CloudKit sync, duplicate merging, position conflicts (latest wins). Built; still to test on two devices ([checks](DEVICE-CHECKS.md))
 - [ ] iPad split view and keyboard shortcuts
 
 **Done when** you can stop on iPhone and carry on at the same sentence on iPad. The final sync check
 needs a second real device, not the simulator.
 
 ### 4. Feeds
-- [ ] Add by URL or site address, OPML import, background refresh
-- [ ] Separate inbox, so feeds don't bury what you saved
-- [ ] Full-text extraction for truncated feeds; per-feed "add to queue automatically"
+- [x] Add by URL or site address, OPML import, background refresh
+- [x] Separate inbox, so feeds don't bury what you saved
+- [x] Full-text extraction for truncated feeds; per-feed "add to queue automatically"
 
 ### 5. Launch
 - [ ] Worker with R2 and D1: podcast feed, premium voice, usage limits

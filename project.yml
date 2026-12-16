@@ -26,7 +26,8 @@ targets:
       properties:
         CFBundleDisplayName: Listen Lab
         UILaunchScreen: {}
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, fetch, remote-notification]
+        BGTaskSchedulerPermittedIdentifiers: [com.arvindang.listenlab.refresh-feeds]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
@@ -35,10 +36,14 @@ targets:
     entitlements:
       path: App/ListenLab.entitlements
       properties:
+        aps-environment: development
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.arvindang.listenlab]
+        com.apple.developer.icloud-services: [CloudKit]
         com.apple.security.application-groups: [group.com.arvindang.listenlab]
     sources:
       - path: App/Sources
       - path: Shared
+      - path: Shelf
       - path: App/Articles
         type: folder
         buildPhase: resources
@@ -53,6 +58,7 @@ targets:
       - package: ptts
         product: ptts
       - target: ShareExtension
+      - target: Widgets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab
@@ -86,6 +92,42 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.share
         TARGETED_DEVICE_FAMILY: "1,2"
         EXCLUDED_ARCHS: x86_64
+  Widgets:
+    type: app-extension
+    platform: iOS
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Listen Lab
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.arvindang.listenlab]
+    sources:
+      - path: Widgets
+      - path: Shared
+      - path: Shelf
+      - path: App/Sources/Artwork.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        EXCLUDED_ARCHS: x86_64
+  ListenLabTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies:
+      - target: ListenLab
+      - package: ListenKit
+        product: ArticleImport
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.tests
+        GENERATE_INFOPLIST_FILE: YES
+        EXCLUDED_ARCHS: x86_64
 schemes:
   ListenLab:
     build:
@@ -93,3 +135,6 @@ schemes:
         ListenLab: all
     run:
       config: Release
+    test:
+      config: Debug
+      targets: [ListenLabTests]

@@ -67,9 +67,3 @@ struct Artwork: View {
         }
     }
 }
-
-extension Artwork {
-    init(_ article: SavedArticle, size: CGFloat? = nil) {
-        self.init(title: article.title, image: article.picture, colors: article.colors, size: size)
-    }
-}

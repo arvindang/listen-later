@@ -3,7 +3,7 @@ import ListenKit
 import SwiftData
 import UIKit
 
-/// Every field has a default and nothing is unique, so this can sync through iCloud later.
+/// Defaults and optional relationships keep the library compatible with CloudKit.
 @Model
 final class SavedArticle {
     var id = UUID()
@@ -30,6 +30,8 @@ final class SavedArticle {
     var finishedAt: Date?
     /// Nil when it isn't in the queue.
     var queueOrder: Double?
+    @Relationship(deleteRule: .cascade, inverse: \CloudReading.article)
+    var deviceReadings: [CloudReading]?
 
     init(link: String, title: String, site: String) {
         self.link = link
@@ -40,6 +42,9 @@ final class SavedArticle {
     var article: Article? { text.flatMap { try? JSONDecoder().decode(Article.self, from: $0) } }
     var isReady: Bool { text != nil }
     var isStarted: Bool { playedSeconds > 5 && finishedAt == nil }
+    /// Queueing a played article again makes it count as unplayed.
+    var isPlayed: Bool { finishedAt != nil && queueOrder == nil }
+    var progress: Double { duration > 0 ? min(1, playedSeconds / duration) : 0 }
     var secondsLeft: Double { max(0, duration - playedSeconds) }
     var url: URL? { URL(string: source.isEmpty ? link : source) }
     var colors: ArticleColors { ArticleColors(title, hue: imageHue) }

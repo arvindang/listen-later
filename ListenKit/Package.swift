@@ -22,6 +22,6 @@ let package = Package(
         ]),
         .executableTarget(name: "article-import", dependencies: ["ArticleImport"]),
         .executableTarget(name: "listen-render", dependencies: ["ListenKit"]),
-        .testTarget(name: "ListenKitTests", dependencies: ["ListenKit"], resources: [.copy("script-cases.json")]),
+        .testTarget(name: "ListenKitTests", dependencies: ["ListenKit", "ArticleImport"], resources: [.copy("script-cases.json")]),
     ]
 )

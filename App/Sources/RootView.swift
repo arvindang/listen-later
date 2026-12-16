@@ -3,16 +3,19 @@ import SwiftUI
 struct RootView: View {
     let library: Library
     let lab: Lab
+    let feeds: FeedManager
     @State private var tab = Screen.home
     @State private var showsPlayer = false
+    @State private var path: [SavedArticle] = []
     @Namespace private var space
 
-    enum Screen: String { case home, queue }
+    enum Screen: String { case home, queue, feeds }
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Home", systemImage: "house.fill", value: .home) { HomeView(library: library) }
+            Tab("Home", systemImage: "house.fill", value: .home) { HomeView(library: library, path: $path) }
             Tab("Queue", systemImage: "list.bullet", value: .queue) { QueueView(library: library) }
+            Tab("Feeds", systemImage: "dot.radiowaves.left.and.right", value: .feeds) { FeedsView(manager: feeds) }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory(isEnabled: lab.source != nil) {
@@ -23,6 +26,22 @@ struct RootView: View {
             PlayerView(library: library, lab: lab).navigationTransition(.zoom(sourceID: "player", in: space))
         }
         .tint(.purple)
+        .onOpenURL { link in
+            guard let article = Shelf.article(in: link).flatMap(library.article) else { return }
+            showsPlayer = article === library.nowPlaying
+            if !showsPlayer {
+                tab = .home
+                path = [article]
+            }
+        }
+        .alert("Couldn’t Save Library Changes", isPresented: Binding(
+            get: { library.storageError != nil }, set: { if !$0 { library.storageError = nil } }
+        )) {
+            Button("Try Again") { library.persist() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(library.storageError ?? "")
+        }
         .task { await rehearse() }
     }
 
@@ -36,8 +55,13 @@ struct RootView: View {
                 await library.load(article)
                 saved.append(article)
             }
+            if env["LAB_STATES"] != nil, saved.count > 3 {
+                saved[1].playedSeconds = saved[1].duration * 0.4
+                library.markPlayed(saved[2])
+                library.play(saved[0])
+            }
             if env["LAB_QUEUE"] != nil {
-                saved.dropFirst().prefix(4).forEach(library.playLast)
+                saved.dropFirst().prefix(4).forEach { library.playLast($0) }
                 if let first = saved.first { library.play(first) }
             }
         }

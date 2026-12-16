@@ -3,13 +3,13 @@ import SwiftUI
 
 struct QueueView: View {
     let library: Library
-    @Query(filter: #Predicate<SavedArticle> { $0.queueOrder != nil }, sort: \SavedArticle.queueOrder) private var queue: [SavedArticle]
+    @Query(filter: #Predicate<SavedArticle> { $0.queueOrder != nil }, sort: Library.queueSort) private var queue: [SavedArticle]
 
     var body: some View {
         NavigationStack {
             List {
                 if let playing = library.nowPlaying {
-                    Section("Now Playing") { row(playing, number: nil) }
+                    Section(library.isPlaying(playing) ? "Now Playing" : "Paused") { row(playing, number: nil) }
                 }
                 if !queue.isEmpty {
                     Section("Up Next · \(total)") {
@@ -43,7 +43,7 @@ struct QueueView: View {
     }
 
     private var total: String {
-        Duration.seconds(max(60, queue.reduce(0) { $0 + $1.secondsLeft })).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+        shortTime(queue.reduce(0) { $0 + $1.secondsLeft })
     }
 
     private func row(_ article: SavedArticle, number: Int?) -> some View {

@@ -7,7 +7,7 @@ import UIKit
 @MainActor @Observable
 final class Player {
     private(set) var current = 0
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false { didSet { if isPlaying != oldValue { onToggle() } } }
     private(set) var stalls = 0
     private(set) var stalledSeconds = 0.0
     var speed: Float = 1 { didSet { pitch.rate = speed; updateNowPlaying() } }
@@ -34,6 +34,8 @@ final class Player {
     @ObservationIgnored var onFinish: () -> Void = {}
     /// Called at the end of each sentence, on pause and after a jump.
     @ObservationIgnored var onMove: (Position) -> Void = { _ in }
+    @ObservationIgnored var onToggle: () -> Void = {}
+    @ObservationIgnored var onNeedAudio: () -> Void = {}
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let pitch = AVAudioUnitTimePitch()
@@ -67,7 +69,6 @@ final class Player {
     func load(_ store: SegmentStore, title: String, site: String, artwork: UIImage?, estimates: [Double], at start: Position) {
         generation += 1
         node.stop()
-        self.store?.remove()
         self.store = store
         info = [MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: site]
         if let artwork {
@@ -85,6 +86,30 @@ final class Player {
         isPlaying = false
     }
 
+    func unload() {
+        generation += 1
+        node.stop()
+        isPlaying = false
+        store = nil
+        durations = []
+        rendered = []
+        current = 0
+        totalSeconds = 0
+        restart(at: Position(segment: 0, time: 0))
+        info = [:]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    func restore(_ cached: [Int: Double]) {
+        for (index, duration) in cached where durations.indices.contains(index) {
+            durations[index] = duration
+            rendered.insert(index)
+        }
+        totalSeconds = durations.reduce(0, +)
+        fill()
+        if isPlaying { updateNowPlaying() }
+    }
+
     func add(_ segment: Int, duration: Double) {
         totalSeconds += duration - durations[segment]
         durations[segment] = duration
@@ -93,6 +118,7 @@ final class Player {
     }
 
     func play() {
+        guard store != nil, !durations.isEmpty else { return }
         if current >= durations.count, !durations.isEmpty { seek(to: Position(segment: 0, time: 0)) }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
@@ -101,6 +127,7 @@ final class Player {
             node.play()
             isPlaying = true
             fill()
+            if nextMissing != nil { onNeedAudio() }
             updateNowPlaying()
         } catch {
             LabLog.shared.write("play-failed", ["error": "\(error)"])
@@ -108,9 +135,11 @@ final class Player {
     }
 
     func pause() {
+        let wasPlaying = isPlaying
         node.pause()
         isPlaying = false
-        onMove(position())
+        // Pausing twice isn't a move. Dating it now would beat a newer position from another device.
+        if wasPlaying { onMove(position()) }
         updateNowPlaying()
     }
 
@@ -183,7 +212,12 @@ final class Player {
         }
         while scheduledUpTo < durations.count, rendered.contains(scheduledUpTo), inFlight < window {
             let cut = scheduledUpTo == resumeAt.segment && starts.isEmpty ? min(resumeAt.time, max(0, durations[scheduledUpTo] - 0.1)) : 0
-            guard let buffer = store.buffer(scheduledUpTo, from: cut) else { return }
+            guard let buffer = store.buffer(scheduledUpTo, from: cut) else {
+                // Caches can be purged while an article is open. Don't strand the player on a hole.
+                rendered.remove(scheduledUpTo)
+                if isPlaying { onNeedAudio() }
+                return
+            }
             if let start = stallStart {
                 stalledSeconds += (ContinuousClock.now - start) / .seconds(1)
                 stallStart = nil
