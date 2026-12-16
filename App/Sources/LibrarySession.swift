@@ -41,7 +41,9 @@ final class LibrarySession {
             }
         // Imports can arrive in several batches. Wait until SwiftData has merged them.
         // The store's own change notification also fires for every local save.
+        // CloudKit posts from its own queue, so hop to the main one before any closure runs.
         changes = NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
+            .receive(on: DispatchQueue.main)
             .filter {
                 let event = $0.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey] as? NSPersistentCloudKitContainer.Event
                 return event?.type == .import && event?.endDate != nil && event?.succeeded == true
