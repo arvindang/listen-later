@@ -1,0 +1,6 @@
+# The same project, allowed to run on this Mac. Only tools/test.sh uses it.
+include: [project.yml]
+name: ReadioTests
+settings:
+  base:
+    SUPPORTS_MACCATALYST: YES

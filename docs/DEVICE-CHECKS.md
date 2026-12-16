@@ -1,8 +1,7 @@
 # Readio device checks
 
-Run `xcodegen generate` after adding files or editing `project.yml`. Run
-`swift test --package-path ListenKit` for the package tests and use Product → Test
-in the Readio scheme for the app tests. Use a normal launch without `LAB_ADD`
+Run `xcodegen generate` after adding files or editing `project.yml`, and
+`./tools/test.sh` for the tests. Use a normal launch without `LAB_ADD`
 or `LAB_RUN` for the checks below.
 
 ## Before signing

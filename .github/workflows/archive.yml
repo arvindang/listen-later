@@ -1,0 +1,35 @@
+# Archives only. Tests run locally with tools/test.sh.
+name: Archive
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'AppTests/**', 'ListenKit/Tests/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up
+        run: |
+          xcodebuild -version
+          brew install --quiet xcodegen
+          ./tools/setup.sh
+      # Not uploaded: the repo is public, so anyone could download it.
+      - name: Archive
+        run: |
+          xcodebuild archive -project Readio.xcodeproj -scheme Readio \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Readio.xcarchive" \
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO -quiet
+          plutil -p "$RUNNER_TEMP/Readio.xcarchive/Info.plist"
+          du -sh "$RUNNER_TEMP/Readio.xcarchive/Products/Applications/Readio.app"

@@ -219,7 +219,8 @@ needs a second real device, not the simulator.
 - [ ] Worker with R2 and D1: podcast feed, premium voice, usage limits
 - [ ] StoreKit subscription and the free weekly allowance
 - [ ] Permission screen before any article text goes to an outside voice service (App Store rule 5.1.2)
-- [ ] Name, icon, privacy policy, TestFlight, then App Store
+- [x] Name, and an archive on every push to `main`
+- [ ] Icon, privacy policy, signed builds to TestFlight, then App Store
 
 ### 6. After launch
 - [ ] "Talk about this article" with OpenAI Realtime

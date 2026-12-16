@@ -15,9 +15,10 @@ if [ ! -f App/Models/bundle.json ]; then
 fi
 
 # Test articles, from The Conversation. Kept out of git because they aren't ours to republish.
+# Automated builds go without them.
 mkdir -p App/Articles
 article() {
-  [ -f "App/Articles/$1.json" ] && return
+  [ -n "$CI" ] || [ -f "App/Articles/$1.json" ] && return
   curl -fsSL -A "Mozilla/5.0" -o "App/Articles/$1.html" "https://theconversation.com/$2"
   python3 tools/extract-article.py "App/Articles/$1.html" "App/Articles/$1.json"
   rm "App/Articles/$1.html"
