@@ -8,8 +8,12 @@ final class FeedSubscription {
     var id = UUID()
     var url = ""
     var title = ""
+    /// The user's name for the feed. Refreshing overwrites `title`, never this.
+    var customTitle: String?
+    var nameUpdatedAt: Date?
     var siteURL: String?
     var autoQueue = false
+    var isPaused = false
     var subscribedAt = Date.now
     var settingsUpdatedAt = Date.now
     var lastFetchedAt: Date?
@@ -19,6 +23,12 @@ final class FeedSubscription {
     init(url: String, autoQueue: Bool) {
         self.url = url
         self.autoQueue = autoQueue
+    }
+
+    var displayTitle: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
+        if !title.isEmpty { return title }
+        return URL(string: url)?.host() ?? url
     }
 }
 
@@ -77,7 +87,12 @@ extension FeedManager {
             for other in sorted.dropFirst() {
                 if other.settingsUpdatedAt > winner.settingsUpdatedAt {
                     winner.autoQueue = other.autoQueue
+                    winner.isPaused = other.isPaused
                     winner.settingsUpdatedAt = other.settingsUpdatedAt
+                }
+                if (other.nameUpdatedAt ?? .distantPast) > (winner.nameUpdatedAt ?? .distantPast) {
+                    winner.customTitle = other.customTitle
+                    winner.nameUpdatedAt = other.nameUpdatedAt
                 }
                 if (other.lastFetchedAt ?? .distantPast) > (winner.lastFetchedAt ?? .distantPast) {
                     winner.title = other.title

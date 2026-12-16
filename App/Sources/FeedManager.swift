@@ -74,6 +74,31 @@ final class FeedManager {
         } catch { notice = error.localizedDescription }
     }
 
+    /// An empty name, or the feed's own title, restores the title the feed provides.
+    func rename(_ feed: FeedSubscription, to name: String) {
+        guard feed.modelContext != nil, !feed.isDeleted else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let custom = trimmed.isEmpty || trimmed == feed.title ? nil : trimmed
+        guard custom != feed.customTitle else { return }
+        do {
+            feed.customTitle = custom
+            // Not settingsUpdatedAt: that also gates automatic queueing, and a rename must not drop pending stories.
+            feed.nameUpdatedAt = .now
+            try context.save()
+        } catch { notice = error.localizedDescription }
+    }
+
+    func setPaused(_ paused: Bool, for feed: FeedSubscription) {
+        do {
+            if paused {
+                for story in try stories(for: feed.url) where story.pendingQueue { story.pendingQueue = false }
+            }
+            feed.isPaused = paused
+            feed.settingsUpdatedAt = .now
+            try context.save()
+        } catch { notice = error.localizedDescription }
+    }
+
     func unsubscribe(_ feed: FeedSubscription) {
         do {
             for story in try stories(for: feed.url) { context.delete(story) }
@@ -105,12 +130,8 @@ final class FeedManager {
 
     func refresh(_ selected: FeedSubscription? = nil, onlyStale: Bool = false) async {
         do {
-            let cutoff = Date.now.addingTimeInterval(-30 * 60)
             let subscriptions = try context.fetch(FetchDescriptor<FeedSubscription>(sortBy: [SortDescriptor(\.lastFetchedAt)]))
-            let due = subscriptions.filter { feed in
-                (selected == nil || selected === feed) && !refreshing.contains(feed.url)
-                    && (!onlyStale || (feed.lastFetchedAt ?? .distantPast) < cutoff)
-            }.map(\.id)
+            let due = Self.due(subscriptions, selected: selected, onlyStale: onlyStale, excluding: refreshing).map(\.id)
             // Limit simultaneous connections, especially after a large OPML import.
             await withTaskGroup(of: Void.self) { group in
                 for (index, id) in due.enumerated() {
@@ -124,6 +145,16 @@ final class FeedManager {
         } catch where !Task.isCancelled {
             notice = error.localizedDescription
         } catch {}
+    }
+
+    /// Paused feeds refresh only when the user asks for that feed specifically.
+    static func due(_ feeds: [FeedSubscription], selected: FeedSubscription? = nil, onlyStale: Bool,
+                    excluding busy: Set<String> = [], now: Date = .now) -> [FeedSubscription] {
+        let cutoff = now.addingTimeInterval(-30 * 60)
+        return feeds.filter { feed in
+            (selected.map { $0 === feed } ?? !feed.isPaused) && !busy.contains(feed.url)
+                && (!onlyStale || (feed.lastFetchedAt ?? .distantPast) < cutoff)
+        }
     }
 
     private func refreshOne(_ id: UUID) async {
@@ -178,7 +209,7 @@ final class FeedManager {
             links.insert(link)
             // Subscribing or enabling automatic queueing must never queue the existing archive.
             let recent = entry.publishedAt.map { $0 >= feed.settingsUpdatedAt } ?? true
-            let pending = !initial && feed.autoQueue && recent
+            let pending = !initial && feed.autoQueue && !feed.isPaused && recent
             context.insert(FeedStory(entry: entry, feedURL: feed.url, link: link,
                                      receivedAt: now.addingTimeInterval(-Double(index) / 1_000), pendingQueue: pending))
         }

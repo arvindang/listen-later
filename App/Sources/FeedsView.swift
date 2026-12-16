@@ -22,7 +22,9 @@ struct FeedsView: View {
                             Menu {
                                 Picker("Feed", selection: $filter) {
                                     Text("All Feeds").tag(nil as String?)
-                                    ForEach(feeds) { feed in Text(feed.title).tag(Optional(feed.url)) }
+                                    ForEach(feeds.sorted { $0.displayTitle.localizedStandardCompare($1.displayTitle) == .orderedAscending }) { feed in
+                                        Text(feed.displayTitle).tag(Optional(feed.url))
+                                    }
                                 }
                             } label: {
                                 Label("Filter Feeds", systemImage: filter == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
@@ -30,7 +32,7 @@ struct FeedsView: View {
                         }
                         ToolbarItem(placement: .primaryAction) {
                             NavigationLink {
-                                SubscriptionsView(manager: manager)
+                                ManageFeedsView(manager: manager)
                             } label: {
                                 Label("Manage Feeds", systemImage: manager.failures.isEmpty ? "list.bullet.rectangle" : "exclamationmark.triangle")
                             }
@@ -53,7 +55,7 @@ struct FeedsView: View {
     }
 
     @ViewBuilder private var inbox: some View {
-        let titles = Dictionary(feeds.map { ($0.url, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(feeds.map { ($0.url, $0.displayTitle) }, uniquingKeysWith: { first, _ in first })
         let visible = inboxStories(titles: titles)
         if feeds.isEmpty {
             ContentUnavailableView {
@@ -67,7 +69,7 @@ struct FeedsView: View {
             List {
                 if let filter { Text(titles[filter] ?? "").font(.headline).foregroundStyle(.secondary) }
                 if !manager.failures.isEmpty {
-                    NavigationLink { SubscriptionsView(manager: manager) } label: {
+                    NavigationLink { ManageFeedsView(manager: manager) } label: {
                         Label("Some feeds couldn’t refresh", systemImage: "exclamationmark.triangle").font(.subheadline)
                     }
                 }
@@ -185,51 +187,5 @@ private struct FeedStoryRow: View {
             .frame(minHeight: 32)
         }
         .padding(.vertical, 6)
-    }
-}
-
-private struct SubscriptionsView: View {
-    let manager: FeedManager
-    @Query(sort: \FeedSubscription.title) private var feeds: [FeedSubscription]
-    @State private var removing: FeedSubscription?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        List {
-            ForEach(feeds) { feed in
-                Section {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(feed.title).font(.headline)
-                            if let error = manager.failures[feed.url] {
-                                Text(error).foregroundStyle(.secondary).font(.caption)
-                            } else if let last = feed.lastFetchedAt {
-                                Text("Updated \(last, style: .relative) ago").foregroundStyle(.secondary).font(.caption)
-                            }
-                        }
-                        Spacer()
-                        if manager.refreshing.contains(feed.url) {
-                            ProgressView()
-                        } else {
-                            Button("Refresh", systemImage: "arrow.clockwise") { Task { await manager.refresh(feed) } }
-                                .labelStyle(.iconOnly)
-                        }
-                    }
-                    Toggle("Queue New Stories", isOn: Binding(get: { feed.autoQueue },
-                                                              set: { manager.setAutoQueue($0, for: feed) }))
-                    Button("Unfollow", role: .destructive) { removing = feed }
-                }
-            }
-        }
-        .navigationTitle("Manage Feeds")
-        .refreshable { await manager.refresh() }
-        .onChange(of: feeds.isEmpty) { if feeds.isEmpty { dismiss() } }
-        .confirmationDialog("Unfollow \(removing?.title ?? "this feed")?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { feed in
-            Button("Unfollow", role: .destructive) { manager.unsubscribe(feed) }
-        } message: { _ in
-            Text("This removes its stories from Feeds. Saved and queued articles stay in your library.")
-        }
     }
 }
