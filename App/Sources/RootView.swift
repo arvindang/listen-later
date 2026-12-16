@@ -13,7 +13,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Home", systemImage: "house.fill", value: .home) { HomeView(library: library, path: $path) }
+            Tab("Home", systemImage: "house.fill", value: .home) { HomeView(library: library, lab: lab, feeds: feeds, path: $path) }
             Tab("Queue", systemImage: "list.bullet", value: .queue) { QueueView(library: library) }
             Tab("Feeds", systemImage: "dot.radiowaves.left.and.right", value: .feeds) { FeedsView(manager: feeds) }
         }

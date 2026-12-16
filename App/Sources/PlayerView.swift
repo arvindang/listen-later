@@ -74,10 +74,7 @@ struct PlayerView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
-                Picker("Voice", selection: Binding { lab.voice } set: { lab.change(voice: $0) }) {
-                    ForEach(lab.voices, id: \.self) { Text($0) }
-                }
-                .pickerStyle(.menu)
+                VoicePicker(lab: lab)
                 Button("Test Readings", systemImage: "gauge.with.needle") { sheet = .readings }
             } label: {
                 Image(systemName: "ellipsis").font(.title3.weight(.bold)).frame(width: 44, height: 44).contentShape(.rect)
