@@ -12,6 +12,7 @@ final class LibrarySession {
     let store: CloudLibrary
     let library: Library
     let feeds: FeedManager
+    let assistant: Assistant
     private var changes: AnyCancellable?
     private var syncEvents: AnyCancellable?
     private var refresh: Task<Void, Never>?
@@ -24,6 +25,9 @@ final class LibrarySession {
         let context = store.container.mainContext
         library = Library(context: context, lab: Lab(), cloudEnabled: store.isCloudEnabled)
         feeds = FeedManager(context: context, library: library)
+        // Screenshot runs and tests never reach the server or the person's keychain.
+        assistant = isolated ? Assistant(library: library, feeds: feeds, client: nil, keychain: MemoryKeychain())
+            : Assistant(library: library, feeds: feeds)
         PlayIntent.perform = library.playFromWidget
         guard !isolated, store.isCloudEnabled else { return }
         syncEvents = NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
@@ -65,6 +69,10 @@ final class LibrarySession {
         case .active:
             library.reconcile()
             library.refresh()
+            Task {
+                await firstImport()
+                await assistant.sync()
+            }
             if refresh == nil {
                 refresh = Task {
                     await firstImport()
@@ -83,6 +91,7 @@ final class LibrarySession {
         guard !isolated else { return }
         scheduleRefresh()
         await firstImport()
+        await assistant.sync()
         await feeds.refreshIfNeeded()
     }
 
@@ -96,7 +105,8 @@ final class LibrarySession {
 
     private func scheduleRefresh() {
         let scheduler = BGTaskScheduler.shared
-        guard feeds.hasSubscriptions else {
+        // Requests from an assistant arrive through the same refresh, even with no feeds.
+        guard feeds.hasSubscriptions || assistant.isConnected else {
             scheduler.cancel(taskRequestWithIdentifier: Self.refreshID)
             return
         }

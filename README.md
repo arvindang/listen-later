@@ -24,6 +24,7 @@ to prove the app still builds from a clean copy.
 
 - `App/`: Readio, the app
 - `ShareExtension/`: the share sheet card, which hands links over through `Shared/Inbox.swift`
+- `App/Sources/Assistant*.swift`: lets AI assistants add articles and feeds through an inbox on the server in `docs/MCP.md`
 - `Widgets/`: Home Screen and Lock Screen widgets, which read what the app writes through `Shelf/`
 - `ListenKit/`: text, voice, clean-up, loudness and word timing, plus the `listen-render` command
 - `docs/PLAN.md`: the plan and what's left. `docs/RESEARCH.md`: the evidence behind it

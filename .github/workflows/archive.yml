@@ -4,7 +4,7 @@ name: Archive
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**', 'AppTests/**', 'ListenKit/Tests/**']
+    paths-ignore: ['**.md', 'docs/**', 'AppTests/**', 'ListenKit/Tests/**', 'server/**']
   workflow_dispatch:
 
 permissions:

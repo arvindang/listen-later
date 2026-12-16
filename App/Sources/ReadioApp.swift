@@ -15,6 +15,7 @@ struct ReadioApp: App {
             if let session {
                 RootView(library: session.library, lab: session.library.lab, feeds: session.feeds)
                     .modelContainer(session.store.container)
+                    .environment(session.assistant)
                     .task { if !LibrarySession.testing { await session.library.lab.start() } }
                     .onChange(of: phase, initial: true) { _, new in session.phaseChanged(new) }
             } else {

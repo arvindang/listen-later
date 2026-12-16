@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var adding = false
     @State private var clearing = false
     @State private var showingSync = false
+    @State private var showingAssistant = false
     @State private var followingFeed = false
     @State private var managingFeeds = false
     @Environment(\.dynamicTypeSize) private var type
@@ -39,6 +40,7 @@ struct HomeView: View {
                         Button("Manage Feeds", systemImage: "list.bullet.rectangle") { managingFeeds = true }
                         Divider()
                         Button("iCloud Sync", systemImage: library.syncIssue == nil ? "icloud" : "exclamationmark.icloud") { showingSync = true }
+                        Button("Connect an AI Assistant", systemImage: "sparkles") { showingAssistant = true }
                         Button("Clear All Played", systemImage: "trash", role: .destructive) { clearing = true }.disabled(played == 0)
                     }
                     .confirmationDialog("Delete \(played) played \(played == 1 ? "article" : "articles")?", isPresented: $clearing, titleVisibility: .visible) {
@@ -53,6 +55,7 @@ struct HomeView: View {
             .sheet(isPresented: $adding) { AddView(library: library) }
             .sheet(isPresented: $followingFeed) { AddFeedView(manager: feeds) }
             .sheet(isPresented: $showingSync) { LibrarySyncView(library: library) }
+            .sheet(isPresented: $showingAssistant) { AssistantView() }
         }
     }
 
