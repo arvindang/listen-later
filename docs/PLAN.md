@@ -136,11 +136,12 @@ no rendering cost, and about 29 MB stored per hour of audio.
 but never returns the audio or a feed link. Apps with many users also need their approval. A "Send to
 Listen Later" button for existing customers is possible later, if they agree.
 
-## ChatGPT
+## ChatGPT and Claude
 
-A plugin needs a public MCP server with sign-in, and our server can't read someone's private iCloud
-data. So this is opt-in: "Connect to ChatGPT" copies the article library to our server, with a clear
-notice and a delete button. The same server would work for Claude.
+Our server can't read someone's private iCloud data, so assistants don't read the library. Each person
+gets a private MCP address; the assistant leaves requests (add an article, follow a feed) in an inbox on
+the Worker, and the app picks them up. Reading the queue comes later, through a snapshot the app pushes,
+behind its own switch. Details in [MCP.md](MCP.md).
 
 ## Pricing
 
@@ -224,7 +225,7 @@ needs a second real device, not the simulator.
 
 ### 6. After launch
 - [ ] "Talk about this article" with OpenAI Realtime
-- [ ] ChatGPT plugin
+- [ ] AI assistants through MCP: inbox for adding articles and feeds ([MCP.md](MCP.md)), then queue snapshots
 - [ ] Auto-tag articles and feeds: try Apple's model, then Desert Ant's Gist
 - [ ] Summaries from Apple's models, search, highlights, Siri and Shortcuts
 

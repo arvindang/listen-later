@@ -28,6 +28,8 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>ReadioServerURL</key>
+	<string>https://readio-mcp.example.workers.dev</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var adding = false
     @State private var clearing = false
     @State private var showingSync = false
+    @State private var showingAssistant = false
     @Environment(\.dynamicTypeSize) private var type
 
     /// What you started, then the queue.
@@ -29,6 +30,7 @@ struct HomeView: View {
                     Button("Add Article", systemImage: "plus") { adding = true }
                     Menu("More", systemImage: "ellipsis") {
                         Button("iCloud Sync", systemImage: library.syncIssue == nil ? "icloud" : "exclamationmark.icloud") { showingSync = true }
+                        Button("Connect an AI Assistant", systemImage: "sparkles") { showingAssistant = true }
                         Button("Clear All Played", systemImage: "trash", role: .destructive) { clearing = true }.disabled(played == 0)
                     }
                     .confirmationDialog("Delete \(played) played \(played == 1 ? "article" : "articles")?", isPresented: $clearing, titleVisibility: .visible) {
@@ -41,6 +43,7 @@ struct HomeView: View {
             .navigationDestination(for: SavedArticle.self) { ArticleView(article: $0, library: library) }
             .sheet(isPresented: $adding) { AddView(library: library) }
             .sheet(isPresented: $showingSync) { LibrarySyncView(library: library) }
+            .sheet(isPresented: $showingAssistant) { AssistantView() }
         }
     }
 
