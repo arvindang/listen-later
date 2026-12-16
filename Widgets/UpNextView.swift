@@ -98,7 +98,7 @@ struct UpNextView: View {
             Image(systemName: "headphones").font(.title2).widgetAccentable()
             Spacer(minLength: 0)
             Text("Nothing to Play").font(.headline)
-            Text("Share an article to Listen Lab.").font(.caption).foregroundStyle(.white.opacity(0.75))
+            Text("Share an article to Readio.").font(.caption).foregroundStyle(.white.opacity(0.75))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }

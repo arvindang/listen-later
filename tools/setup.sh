@@ -27,4 +27,4 @@ article bills heres-why-your-electric-bills-have-gone-up-so-much-like-mine-have-
 article evolution dentistry-violence-proteins-and-species-interbreeding-here-are-2026s-biggest-discoveries-in-human-evolution-295613
 
 xcodegen generate
-echo "Ready: open ListenLab.xcodeproj"
+echo "Ready: open Readio.xcodeproj"

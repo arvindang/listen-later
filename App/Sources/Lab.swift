@@ -11,7 +11,7 @@ final class Lab {
         let id: String
         let article: Article
         var voice: String?
-        var site = "Listen Lab"
+        var site = "Readio"
         var image: UIImage?
         var colors: ArticleColors
     }

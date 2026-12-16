@@ -1,6 +1,6 @@
-var ListenLabPreprocessor = function () {};
+var ReadioPreprocessor = function () {};
 
-ListenLabPreprocessor.prototype = {
+ReadioPreprocessor.prototype = {
     run: function (args) {
         var page = { url: String(document.URL) };
         // Each field on its own, so one odd page can't cost us the rest.
@@ -46,4 +46,4 @@ function canonical(document) {
     return same && !/^#[!\/]/.test(from.hash) ? to.href : "";
 }
 
-var ExtensionPreprocessingJS = new ListenLabPreprocessor();
+var ExtensionPreprocessingJS = new ReadioPreprocessor();

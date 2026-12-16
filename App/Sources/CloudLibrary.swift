@@ -4,7 +4,7 @@ import SwiftData
 
 @MainActor
 struct CloudLibrary {
-    static let identifier = "iCloud.com.arvindang.listenlab"
+    static let identifier = "iCloud.com.arvindang.readio"
     let container: ModelContainer
     /// Describes the store configuration. CloudKit can still be offline or signed out.
     let isCloudEnabled: Bool
@@ -26,7 +26,7 @@ struct CloudLibrary {
             do {
                 return try make(.private(identifier))
             } catch {
-                Logger(subsystem: Bundle.main.bundleIdentifier ?? "ListenLab", category: "CloudLibrary")
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "Readio", category: "CloudLibrary")
                     .error("Cloud store unavailable. Retrying locally: \(error.localizedDescription, privacy: .private)")
             }
         }

@@ -79,8 +79,8 @@ struct Shelf: Codable, Sendable {
 
     // MARK: - Links
 
-    static func link(to id: UUID) -> URL { URL(string: "listenlab://article/\(id)")! }
-    static func article(in link: URL) -> UUID? { link.scheme == "listenlab" ? UUID(uuidString: link.lastPathComponent) : nil }
+    static func link(to id: UUID) -> URL { URL(string: "readio://article/\(id)")! }
+    static func article(in link: URL) -> UUID? { link.scheme == "readio" ? UUID(uuidString: link.lastPathComponent) : nil }
 }
 
 func shortTime(_ seconds: Double) -> String {

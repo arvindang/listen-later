@@ -32,7 +32,7 @@ struct LockScreenView: View {
                         if item.isStarted { Gauge(value: item.progress) { EmptyView() }.gaugeStyle(.accessoryLinearCapacity) }
                     } else {
                         Text("Nothing to Play").font(.headline).widgetAccentable()
-                        Text("Share an article to Listen Lab.").font(.caption).foregroundStyle(.secondary)
+                        Text("Share an article to Readio.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

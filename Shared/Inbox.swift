@@ -13,7 +13,7 @@ struct SharedItem: Codable, Sendable, Identifiable {
 
 /// One file per shared link in the App Group folder. The share sheet writes them and the app empties it.
 enum Inbox {
-    static let group = "group.com.arvindang.listenlab"
+    static let group = "group.com.arvindang.readio"
 
     private static var directory: URL? {
         guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }

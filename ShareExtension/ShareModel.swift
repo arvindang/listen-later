@@ -110,7 +110,7 @@ final class ShareModel {
     private func fail(_ title: String, _ error: any Error, note: String = "") {
         timer?.cancel()
         let reason = switch (error as? CocoaError)?.code {
-        case .fileNoSuchFile?, .fileWriteNoPermission?: "Listen Lab's storage isn't available. Try reinstalling the app."
+        case .fileNoSuchFile?, .fileWriteNoPermission?: "Readio's storage isn't available. Try reinstalling the app."
         case .fileWriteOutOfSpace?: "There's no space left on this device."
         default: error.localizedDescription
         }

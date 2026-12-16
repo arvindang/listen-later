@@ -1,4 +1,4 @@
-name: ListenLab
+name: Readio
 options:
   bundleIdPrefix: com.arvindang
   createIntermediateGroups: true
@@ -18,28 +18,28 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
-  ListenLab:
+  Readio:
     type: application
     platform: iOS
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Listen Lab
+        CFBundleDisplayName: Readio
         UILaunchScreen: {}
         UIBackgroundModes: [audio, fetch, remote-notification]
-        BGTaskSchedulerPermittedIdentifiers: [com.arvindang.listenlab.refresh-feeds]
+        BGTaskSchedulerPermittedIdentifiers: [com.arvindang.readio.refresh-feeds]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
     entitlements:
-      path: App/ListenLab.entitlements
+      path: App/Readio.entitlements
       properties:
         aps-environment: development
-        com.apple.developer.icloud-container-identifiers: [iCloud.com.arvindang.listenlab]
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.arvindang.readio]
         com.apple.developer.icloud-services: [CloudKit]
-        com.apple.security.application-groups: [group.com.arvindang.listenlab]
+        com.apple.security.application-groups: [group.com.arvindang.readio]
     sources:
       - path: App/Sources
       - path: Shared
@@ -61,7 +61,7 @@ targets:
       - target: Widgets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.readio
         TARGETED_DEVICE_FAMILY: "1,2"
         EXCLUDED_ARCHS: x86_64
   ShareExtension:
@@ -70,7 +70,7 @@ targets:
     info:
       path: ShareExtension/Info.plist
       properties:
-        CFBundleDisplayName: Listen Lab
+        CFBundleDisplayName: Readio
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
@@ -83,13 +83,13 @@ targets:
     entitlements:
       path: ShareExtension/ShareExtension.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.arvindang.listenlab]
+        com.apple.security.application-groups: [group.com.arvindang.readio]
     sources:
       - path: ShareExtension
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.share
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.readio.share
         TARGETED_DEVICE_FAMILY: "1,2"
         EXCLUDED_ARCHS: x86_64
   Widgets:
@@ -98,13 +98,13 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Listen Lab
+        CFBundleDisplayName: Readio
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.arvindang.listenlab]
+        com.apple.security.application-groups: [group.com.arvindang.readio]
     sources:
       - path: Widgets
       - path: Shared
@@ -112,29 +112,29 @@ targets:
       - path: App/Sources/Artwork.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.readio.widgets
         TARGETED_DEVICE_FAMILY: "1,2"
         EXCLUDED_ARCHS: x86_64
-  ListenLabTests:
+  ReadioTests:
     type: bundle.unit-test
     platform: iOS
     sources: [AppTests]
     dependencies:
-      - target: ListenLab
+      - target: Readio
       - package: ListenKit
         product: ArticleImport
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.listenlab.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.arvindang.readio.tests
         GENERATE_INFOPLIST_FILE: YES
         EXCLUDED_ARCHS: x86_64
 schemes:
-  ListenLab:
+  Readio:
     build:
       targets:
-        ListenLab: all
+        Readio: all
     run:
       config: Release
     test:
       config: Debug
-      targets: [ListenLabTests]
+      targets: [ReadioTests]

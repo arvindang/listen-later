@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 @main
-struct ListenLabApp: App {
+struct ReadioApp: App {
     @State private var session: LibrarySession?
     @Environment(\.scenePhase) private var phase
 

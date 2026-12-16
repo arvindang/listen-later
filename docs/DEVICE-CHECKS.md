@@ -1,15 +1,14 @@
-# Listen Later device checks
+# Readio device checks
 
 Run `xcodegen generate` after adding files or editing `project.yml`. Run
 `swift test --package-path ListenKit` for the package tests and use Product → Test
-in the ListenLab scheme for the app tests. Use a normal launch without `LAB_ADD`
+in the Readio scheme for the app tests. Use a normal launch without `LAB_ADD`
 or `LAB_RUN` for the checks below.
 
 ## Before signing
 
-The provisional private database uses `iCloud.com.arvindang.listenlab`. Confirm
-the identifier before provisioning it. If it changes, update both `project.yml`
-and `CloudLibrary.identifier`, then regenerate the project.
+The private database uses `iCloud.com.arvindang.readio`. Containers can't be
+deleted once created.
 
 Check that the app's signing profile includes CloudKit for that container, push
 notifications and the existing App Group. The extensions use the App Group only.
@@ -19,7 +18,8 @@ before testing production builds through TestFlight.
 ## Library and sync
 
 1. Install over a development build that has saved text, a paused article and a
-   queue. Check that all three survive the upgrade.
+   queue. Check that all three survive the upgrade. Listen Lab builds don't count: iOS
+   treats Readio as a new app.
 2. Use an iPhone and iPad signed in to the same iCloud account. Check Home → More
    → iCloud Sync on each. Confirm a saved article, feed and queue order reach
    the second device. The status view shows transfers observed this session.

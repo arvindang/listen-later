@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ListenLab
+@testable import Readio
 
 @MainActor
 struct AudioWarmupTests {

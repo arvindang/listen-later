@@ -2,7 +2,7 @@ import ArticleImport
 import Foundation
 import SwiftData
 import Testing
-@testable import ListenLab
+@testable import Readio
 
 @MainActor
 struct FeedTests {

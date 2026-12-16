@@ -1,7 +1,7 @@
 # Build plan
 
-Working title only: `listen-later`. [Listen Later](https://www.listenlater.net) is a real product, so
-we can't ship under that name. Evidence for the choices here is in [RESEARCH.md](RESEARCH.md).
+The app is called **Readio**. The repo keeps its working title, `listen-later`. Evidence for the choices
+here is in [RESEARCH.md](RESEARCH.md).
 
 ## The app
 
@@ -93,7 +93,7 @@ follow. The exact lengths get tuned by ear in milestone 0.
 ## Where the pipeline runs
 
 Text clean-up, sentence split, render, silence clean-up, loudness, audio file. It lives in `ListenKit`,
-a Swift package with a command-line tool (`listen-render`) and the `ListenLab` iPhone test app on top. It can run in two places:
+a Swift package with a command-line tool (`listen-render`) and the `Readio` iPhone test app on top. It can run in two places:
 
 1. **On the phone, first.** No cost, works offline, private.
 2. **On Cloudflare, only when the phone can't do it**, such as saves from ChatGPT or feeds that should
@@ -245,4 +245,5 @@ library, other languages.
 
 ## Open question
 
-**Name.** Needed before milestone 3, when the bundle ID and iCloud container become awkward to change.
+**Name.** Readio, chosen 16 December 2026. Other App Store apps already use it, including two that read text
+aloud, and store names must be unique, so the listing needs a longer name. Do a trademark check before launch.

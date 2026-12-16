@@ -8,7 +8,7 @@ import SwiftUI
 /// One owner for the store, player and feed scheduler across all windows and widget launches.
 @MainActor
 final class LibrarySession {
-    static let refreshID = "com.arvindang.listenlab.refresh-feeds"
+    static let refreshID = "com.arvindang.readio.refresh-feeds"
     let store: CloudLibrary
     let library: Library
     let feeds: FeedManager
@@ -102,7 +102,7 @@ final class LibrarySession {
         request.earliestBeginDate = .now.addingTimeInterval(30 * 60)
         do { try scheduler.submit(request) }
         catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "ListenLab", category: "Feeds")
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "Readio", category: "Feeds")
                 .debug("Background refresh unavailable: \(error.localizedDescription)")
         }
     }

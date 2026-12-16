@@ -297,7 +297,7 @@ private struct EmptyLibrary: View {
                 .multilineTextAlignment(.center)
                 VStack(alignment: .leading, spacing: 20) {
                     step("square.and.arrow.up", "Tap Share", "On any article or post.")
-                    step("ellipsis", "Choose Listen Lab", "The first time, tap More at the end of the app row to find it.")
+                    step("ellipsis", "Choose Readio", "The first time, tap More at the end of the app row to find it.")
                     step("play.fill", "Come Back and Press Play", "Articles are read aloud on your device, even offline.")
                 }
                 .padding(20)
