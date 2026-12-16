@@ -3,11 +3,15 @@ import SwiftUI
 
 struct HomeView: View {
     let library: Library
+    let lab: Lab
+    let feeds: FeedManager
     @Binding var path: [SavedArticle]
     @Query(sort: \SavedArticle.savedAt, order: .reverse) private var articles: [SavedArticle]
     @State private var adding = false
     @State private var clearing = false
     @State private var showingSync = false
+    @State private var followingFeed = false
+    @State private var managingFeeds = false
     @Environment(\.dynamicTypeSize) private var type
 
     /// What you started, then the queue.
@@ -26,8 +30,14 @@ struct HomeView: View {
             .navigationTitle("Home")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button("Add Article", systemImage: "plus") { adding = true }
+                    Menu("Add", systemImage: "plus") {
+                        Button("Add Article", systemImage: "doc.badge.plus") { adding = true }
+                        Button("Follow a Feed", systemImage: "dot.radiowaves.left.and.right") { followingFeed = true }
+                    }
                     Menu("More", systemImage: "ellipsis") {
+                        VoicePicker(lab: lab)
+                        Button("Manage Feeds", systemImage: "list.bullet.rectangle") { managingFeeds = true }
+                        Divider()
                         Button("iCloud Sync", systemImage: library.syncIssue == nil ? "icloud" : "exclamationmark.icloud") { showingSync = true }
                         Button("Clear All Played", systemImage: "trash", role: .destructive) { clearing = true }.disabled(played == 0)
                     }
@@ -39,7 +49,9 @@ struct HomeView: View {
                 }
             }
             .navigationDestination(for: SavedArticle.self) { ArticleView(article: $0, library: library) }
+            .navigationDestination(isPresented: $managingFeeds) { ManageFeedsView(manager: feeds) }
             .sheet(isPresented: $adding) { AddView(library: library) }
+            .sheet(isPresented: $followingFeed) { AddFeedView(manager: feeds) }
             .sheet(isPresented: $showingSync) { LibrarySyncView(library: library) }
         }
     }
@@ -47,6 +59,7 @@ struct HomeView: View {
     private var feed: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                VoiceChip(lab: lab).padding(.horizontal, 20)
                 if !upNext.isEmpty {
                     heading("Up Next")
                     ScrollView(.horizontal) {

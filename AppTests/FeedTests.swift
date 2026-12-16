@@ -100,6 +100,86 @@ struct FeedTests {
         #expect(!fresh.hasChanges)
     }
 
+    @Test func renameSurvivesRefreshAndClearsWhenEmptyOrOriginal() throws {
+        let store = try CloudLibrary.open(inMemory: true)
+        let context = store.container.mainContext
+        let manager = FeedManager(context: context, library: Library(context: context, lab: Lab()))
+        let feed = FeedSubscription(url: address, autoQueue: false)
+        try FeedManager.apply(document(item(1)), to: feed, initial: true, in: context)
+        #expect(feed.displayTitle == "Example")
+        let before = feed.settingsUpdatedAt
+        manager.rename(feed, to: "  Morning Reads \n")
+        #expect(feed.customTitle == "Morning Reads")
+        #expect(feed.nameUpdatedAt != nil)
+        // Renaming must not move the auto-queue cutoff.
+        #expect(feed.settingsUpdatedAt == before)
+        try FeedManager.apply(document(item(2)), to: feed, initial: false, in: context)
+        #expect(feed.title == "Example")
+        #expect(feed.displayTitle == "Morning Reads")
+        manager.rename(feed, to: "Example")
+        #expect(feed.customTitle == nil)
+        manager.rename(feed, to: "Other")
+        manager.rename(feed, to: " ")
+        #expect(feed.customTitle == nil)
+        #expect(feed.displayTitle == "Example")
+        feed.title = ""
+        #expect(feed.displayTitle == "example.org")
+        #expect(manager.notice == nil)
+    }
+
+    @Test func pausedFeedsRefreshOnlyWhenSelected() throws {
+        let stale = FeedSubscription(url: address, autoQueue: false)
+        let paused = FeedSubscription(url: "https://example.org/paused", autoQueue: false)
+        paused.isPaused = true
+        let fresh = FeedSubscription(url: "https://example.org/fresh", autoQueue: false)
+        fresh.lastFetchedAt = .now
+        let feeds = [stale, paused, fresh]
+        #expect(FeedManager.due(feeds, onlyStale: true).map(\.url) == [address])
+        #expect(FeedManager.due(feeds, onlyStale: false).map(\.url) == [address, fresh.url])
+        #expect(FeedManager.due(feeds, selected: paused, onlyStale: true).map(\.url) == [paused.url])
+        #expect(FeedManager.due(feeds, onlyStale: false, excluding: [address]).map(\.url) == [fresh.url])
+    }
+
+    @Test func pausingClearsPendingStories() throws {
+        let store = try CloudLibrary.open(inMemory: true)
+        let context = store.container.mainContext
+        let manager = FeedManager(context: context, library: Library(context: context, lab: Lab()))
+        let feed = FeedSubscription(url: address, autoQueue: true)
+        try FeedManager.apply(document(item(1)), to: feed, initial: true, in: context)
+        try FeedManager.apply(document(item(2) + item(1)), to: feed, initial: false, in: context)
+        #expect(try context.fetch(FetchDescriptor<FeedStory>()).contains { $0.pendingQueue })
+        manager.setPaused(true, for: feed)
+        #expect(feed.isPaused)
+        #expect(try !context.fetch(FetchDescriptor<FeedStory>()).contains { $0.pendingQueue })
+        try FeedManager.apply(document(item(3)), to: feed, initial: false, in: context)
+        #expect(try !context.fetch(FetchDescriptor<FeedStory>()).contains { $0.pendingQueue })
+    }
+
+    @Test func mergeRetainsLatestNameAndPause() throws {
+        let container = try store()
+        let context = container.mainContext
+        let original = FeedSubscription(url: address, autoQueue: false)
+        original.customTitle = "Old Name"
+        original.nameUpdatedAt = .now
+        let copy = FeedSubscription(url: address, autoQueue: false)
+        copy.customTitle = "New Name"
+        copy.nameUpdatedAt = original.nameUpdatedAt?.addingTimeInterval(10)
+        copy.isPaused = true
+        copy.settingsUpdatedAt = original.settingsUpdatedAt.addingTimeInterval(10)
+        let stale = FeedSubscription(url: address, autoQueue: false)
+        stale.customTitle = "Oldest Name"
+        stale.nameUpdatedAt = original.nameUpdatedAt?.addingTimeInterval(-10)
+        stale.settingsUpdatedAt = original.settingsUpdatedAt.addingTimeInterval(-10)
+        for feed in [original, copy, stale] { context.insert(feed) }
+        try context.save()
+        #expect(try FeedManager.mergeDuplicates(in: context))
+        try context.save()
+        let remaining = try ModelContext(container).fetch(FetchDescriptor<FeedSubscription>())
+        #expect(remaining.count == 1)
+        #expect(remaining.first?.customTitle == "New Name")
+        #expect(remaining.first?.isPaused == true)
+    }
+
     @Test func opmlFileImportIgnoresDuplicateAddresses() async throws {
         let url = URL.temporaryDirectory.appending(path: "\(UUID()).opml")
         defer { try? FileManager.default.removeItem(at: url) }
