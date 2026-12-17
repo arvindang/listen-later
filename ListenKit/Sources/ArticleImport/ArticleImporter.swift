@@ -15,8 +15,8 @@ public struct ImportedArticle: Sendable {
     public var wordCount: Int { article.blocks.reduce(0) { $0 + $1.text.split(separator: " ").count } }
 }
 
-public enum ImportError: LocalizedError {
-    case notAPage, unreachable(Int?), noText, missingPost
+public enum ImportError: LocalizedError, Equatable {
+    case notAPage, unreachable(Int?), noText, missingPost, notAPDF, lockedPDF, noTextInPDF
 
     public var errorDescription: String? {
         switch self {
@@ -25,6 +25,9 @@ public enum ImportError: LocalizedError {
         case .unreachable(nil): "The page couldn’t be reached."
         case .noText: "No article text was found on this page."
         case .missingPost: "This post is private, deleted or hidden from people who aren’t signed in."
+        case .notAPDF: "This file isn’t a PDF Readio can open."
+        case .lockedPDF: "This PDF is protected with a password."
+        case .noTextInPDF: "No text was found in this PDF."
         }
     }
 }
@@ -32,6 +35,7 @@ public enum ImportError: LocalizedError {
 public enum ArticleImporter {
     private static let enoughWords = 150
     private static let largestPage = 8_000_000
+    private static let largestPDF = 80_000_000
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 15
@@ -54,10 +58,14 @@ public enum ArticleImporter {
 
         var failure = ImportError.noText
         do {
-            let (text, final) = try await fetch(url)
-            if keep(text, from: final) { return best! }
-        } catch ImportError.notAPage {
-            throw ImportError.notAPage
+            switch try await download(url) {
+            case .html(let text, let final):
+                if keep(text, from: final) { return best! }
+            case .pdf(let data, let final):
+                return try await PDFImport.load(data, url: final)
+            }
+        } catch let error as ImportError where [.notAPage, .notAPDF, .lockedPDF, .noTextInPDF].contains(error) {
+            throw error
         } catch {
             try Task.checkCancellation()
             failure = error as? ImportError ?? .unreachable(nil)
@@ -80,15 +88,27 @@ public enum ArticleImporter {
     }
 
     static func fetch(_ url: URL) async throws -> (String, URL) {
+        guard case .html(let text, let final) = try await download(url) else { throw ImportError.notAPage }
+        return (text, final)
+    }
+
+    enum Download { case html(String, URL), pdf(Data, URL) }
+
+    static func download(_ url: URL) async throws -> Download {
         let (data, response) = try await session.data(for: request(url))
         guard let http = response as? HTTPURLResponse else { throw ImportError.unreachable(nil) }
         guard (200..<300).contains(http.statusCode) else { throw ImportError.unreachable(http.statusCode) }
+        // Some servers send PDFs as plain downloads, but every PDF starts the same way.
+        if http.mimeType == "application/pdf" || data.starts(with: Data("%PDF-".utf8)) {
+            guard data.count < largestPDF else { throw ImportError.notAPage }
+            return .pdf(data, http.url ?? url)
+        }
         guard http.mimeType?.contains("html") ?? true, data.count < largestPage else { throw ImportError.notAPage }
         let named = http.textEncodingName.map { CFStringConvertIANACharSetNameToEncoding($0 as CFString) }
         let encoding = named.flatMap { $0 == kCFStringEncodingInvalidId ? nil : String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding($0)) }
         guard let text = encoding.flatMap({ String(data: data, encoding: $0) }) ?? String(data: data, encoding: .utf8)
                 ?? String(data: data, encoding: .windowsCP1252) else { throw ImportError.notAPage }
-        return (text, http.url ?? url)
+        return .html(text, http.url ?? url)
     }
 
     // MARK: - Parsing

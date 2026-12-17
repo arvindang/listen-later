@@ -30,6 +30,12 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [com.arvindang.readio.refresh-feeds]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # Lets AirDrop, Files, Mail and Safari open PDFs in Readio, which reads them into articles.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF Document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
         ITSAppUsesNonExemptEncryption: false
         # The inbox server for AI assistants (docs/MCP.md). A placeholder until the Worker in server/ is deployed.
         ReadioServerURL: https://readio-mcp.example.workers.dev

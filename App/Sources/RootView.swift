@@ -27,6 +27,16 @@ struct RootView: View {
         }
         .tint(.purple)
         .onOpenURL { link in
+            if link.isFileURL {
+                // A PDF sent with AirDrop, or opened in Readio from Files, Mail or Safari.
+                Task {
+                    guard let article = await library.receive(link) else { return }
+                    showsPlayer = false
+                    tab = .home
+                    path = [article]
+                }
+                return
+            }
             guard let article = Shelf.article(in: link).flatMap(library.article) else { return }
             showsPlayer = article === library.nowPlaying
             if !showsPlayer {
@@ -41,6 +51,13 @@ struct RootView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(library.storageError ?? "")
+        }
+        .alert("Couldn’t Open the File", isPresented: Binding(
+            get: { library.openError != nil }, set: { if !$0 { library.openError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(library.openError ?? "")
         }
         .task { await rehearse() }
     }

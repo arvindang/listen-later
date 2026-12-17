@@ -21,6 +21,8 @@ final class Library {
     @ObservationIgnored private var importing = Set<UUID>()
     @ObservationIgnored private var applyingRemotePosition = false
     var storageError: String?
+    /// A file that couldn't be opened at all, so there's no article to show the problem on.
+    var openError: String?
 
     init(context: ModelContext, lab: Lab, cloudEnabled: Bool = false) {
         self.cloudEnabled = cloudEnabled
@@ -41,6 +43,10 @@ final class Library {
         guard !LibrarySession.testing, ProcessInfo.processInfo.environment["LAB_ADD"] == nil else { return }
         var arriving = Set<UUID>()
         for item in Inbox.all() where !importing.contains(item.id) {
+            if item.file != nil {
+                read(item)
+                continue
+            }
             let article = save(item.url, title: item.title, addToQueue: item.addToQueue, fetch: false)
             importing.insert(item.id)
             arriving.insert(article.id)
@@ -89,6 +95,75 @@ final class Library {
         context.insert(article)
         commit()
         lab.preRender(article)
+    }
+
+    // MARK: - PDFs
+
+    /// A PDF opened in Readio from AirDrop, Files or another app. It goes to the end of the queue.
+    func receive(_ file: URL) async -> SavedArticle? {
+        let item: SharedItem
+        do {
+            item = try await Task.detached(priority: .userInitiated) { try Inbox.receive(pdf: file, addToQueue: true) }.value
+        } catch {
+            openError = "Readio couldn’t open “\(file.lastPathComponent)”. \(error.localizedDescription)"
+            return nil
+        }
+        Self.discardDelivered(file)
+        return read(item)
+    }
+
+    /// AirDrop and Mail leave a copy in Documents/Inbox, which the inbox now has its own copy of.
+    private nonisolated static func discardDelivered(_ file: URL) {
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let inbox = documents.appending(path: "Inbox").resolvingSymlinksInPath().path()
+        if file.resolvingSymlinksInPath().path().hasPrefix(inbox) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// The article for a PDF in the inbox: shown at once as loading, then filled in once its text is read.
+    @discardableResult
+    private func read(_ item: SharedItem) -> SavedArticle? {
+        // A PDF that was being read when the app quit already has its article.
+        let article: SavedArticle
+        if let known = self.article(item.id) {
+            article = known
+        } else {
+            let name = ((item.file ?? "PDF") as NSString).deletingPathExtension
+            article = SavedArticle(link: "", title: name.isEmpty ? "PDF" : name, site: "PDF")
+            article.id = item.id
+            context.insert(article)
+            if item.addToQueue { setOrder(article, (queue().last?.queueOrder ?? 0) + 1) }
+            commit()
+        }
+        guard !article.isReady, let file = Inbox.file(for: item) else {
+            Inbox.remove(item)
+            return article
+        }
+        guard importing.insert(item.id).inserted else { return article }
+        var attempt = item
+        attempt.attempts = (item.attempts ?? 0) + 1
+        try? Inbox.save(attempt)
+        Task {
+            defer { importing.remove(item.id) }
+            let name = item.file
+            do {
+                // Twice already and the app never finished: it's likely too big to read here.
+                guard (attempt.attempts ?? 0) <= 2 else { throw CocoaError(.fileReadTooLarge) }
+                let found = try await Task.detached(priority: .userInitiated) { try await PDFImport.load(file: file, name: name) }.value
+                guard article.modelContext != nil, !article.isDeleted else { return Inbox.remove(item) }
+                article.author = found.author
+                article.excerpt = found.excerpt
+                article.set(found.article)
+                commit()
+                lab.preRender(article)
+            } catch {
+                guard article.modelContext != nil, !article.isDeleted else { return Inbox.remove(item) }
+                article.failure = (error as? ImportError)?.localizedDescription
+                    ?? ((error as? CocoaError)?.code == .fileReadTooLarge ? "This PDF is too large for Readio to read." : "Readio couldn’t read this PDF.")
+                commit()
+            }
+            if persist() { Inbox.remove(item) }
+        }
+        return article
     }
 
     /// Returns the existing record instead if this URL resolves to an article we already have.

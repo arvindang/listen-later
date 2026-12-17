@@ -284,7 +284,7 @@ struct ArticleMenu: View {
             } else {
                 Button("Mark as Played", systemImage: "checkmark.circle") { library.markPlayed(article) }
             }
-        } else if article.failure != nil {
+        } else if article.failure != nil, !article.link.isEmpty {
             Button("Try Again", systemImage: "arrow.clockwise") { Task { _ = await library.load(article) } }
         }
         if let url = article.url, url.scheme != nil {
