@@ -10,7 +10,18 @@ final class Player {
     private(set) var isPlaying = false { didSet { if isPlaying != oldValue { onToggle() } } }
     private(set) var stalls = 0
     private(set) var stalledSeconds = 0.0
-    var speed: Float = 1 { didSet { pitch.rate = speed; updateNowPlaying() } }
+    var speed = Player.savedSpeed {
+        didSet {
+            pitch.rate = speed
+            updateNowPlaying()
+            // A speed set for an unattended run isn't the listener's choice.
+            if ProcessInfo.processInfo.environment["LAB_SPEED"] == nil { UserDefaults.standard.set(speed, forKey: "speed") }
+        }
+    }
+    private static var savedSpeed: Float {
+        let saved = UserDefaults.standard.float(forKey: "speed")
+        return saved > 0 ? saved : 1
+    }
     /// Seconds of audio ready without a gap, from the sentence now playing.
     var lead: Double {
         var sum = 0.0
@@ -56,6 +67,7 @@ final class Player {
     @ObservationIgnored private var lastPosition = Position(segment: 0, time: 0)
 
     init() {
+        pitch.rate = speed
         engine.attach(node)
         engine.attach(pitch)
         engine.connect(node, to: pitch, format: SegmentStore.format)
