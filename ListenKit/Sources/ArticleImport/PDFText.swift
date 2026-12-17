@@ -49,16 +49,16 @@ enum PDFText {
                 continue
             }
             flushHeading()
-            var text = Substring(text)
-            if let bullet = text.firstMatch(of: /^[•●▪◦‣∙·*–-]\s+/) {
+            var rest = Substring(text)
+            if let bullet = rest.firstMatch(of: /^[•●▪◦‣∙·*–-]\s+/) {
                 flushParagraph()
-                text = text[bullet.range.upperBound...]
-            } else if text.contains(/^\(?\d{1,2}[.)]\s+\S/) {
+                rest = rest[bullet.range.upperBound...]
+            } else if rest.contains(/^\(?\d{1,2}[.)]\s+\S/) {
                 flushParagraph()
             }
-            join(&paragraph, String(text))
-            let short = Double(text.count) < full * 0.75
-            if short, text.last.map(ends.contains) == true { flushParagraph() }
+            join(&paragraph, String(rest))
+            let short = Double(rest.count) < full * 0.75
+            if short, rest.last.map(ends.contains) == true { flushParagraph() }
         }
         flushParagraph()
         flushHeading()
