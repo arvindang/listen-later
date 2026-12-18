@@ -31,11 +31,14 @@ struct ArticleView: View {
                     .textSelection(.enabled)
                 } else if let failure = article.failure {
                     ContentUnavailableView {
-                        Label("Couldn’t Load This Article", systemImage: "exclamationmark.triangle")
+                        Label(article.link.isEmpty ? "Couldn’t Read This PDF" : "Couldn’t Load This Article", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(failure)
                     } actions: {
-                        Button("Try Again") { Task { _ = await library.load(article) } }.buttonStyle(.borderedProminent)
+                        // A PDF's file is gone once it failed, so there's nothing to try again.
+                        if !article.link.isEmpty {
+                            Button("Try Again") { Task { _ = await library.load(article) } }.buttonStyle(.borderedProminent)
+                        }
                         if let url = article.url { Button("Open Original") { openURL(url) } }
                     }
                 } else {
