@@ -15,6 +15,7 @@ struct FeedsView: View {
     var body: some View {
         NavigationStack {
             inbox
+                .ambientBackground()
                 .navigationTitle("Feeds")
                 .toolbar {
                     if !feeds.isEmpty {
@@ -67,40 +68,43 @@ struct FeedsView: View {
             }
         } else {
             List {
-                if let filter { Text(titles[filter] ?? "").font(.headline).foregroundStyle(.secondary) }
-                if !manager.failures.isEmpty {
-                    NavigationLink { ManageFeedsView(manager: manager) } label: {
-                        Label("Some feeds couldn’t refresh", systemImage: "exclamationmark.triangle").font(.subheadline)
-                    }
-                }
-                if let status {
-                    HStack {
-                        Text(status).font(.subheadline)
-                        Spacer()
-                        Button("Dismiss", systemImage: "xmark") { self.status = nil }.labelStyle(.iconOnly)
-                    }
-                    .buttonStyle(.borderless)
-                }
-                if visible.isEmpty {
-                    ContentUnavailableView("You’re Caught Up", systemImage: "checkmark.circle",
-                                           description: Text("Pull down to check for new stories."))
-                        .listRowSeparator(.hidden)
-                } else {
-                    ForEach(visible) { story in
-                        let busy = manager.importing.contains(story.link)
-                        FeedStoryRow(story: story, source: titles[story.feedURL] ?? "", busy: busy) { action in
-                            perform(action, story: story)
-                        }
-                        .disabled(busy)
-                        .swipeActions {
-                            Button("Dismiss", systemImage: "checkmark", role: .destructive) { manager.dismiss(story) }
-                                .disabled(busy)
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button("Save", systemImage: "bookmark") { perform(.save, story: story) }.tint(.purple).disabled(busy)
+                Group {
+                    if let filter { Text(titles[filter] ?? "").font(.headline).foregroundStyle(.secondary) }
+                    if !manager.failures.isEmpty {
+                        NavigationLink { ManageFeedsView(manager: manager) } label: {
+                            Label("Some feeds couldn’t refresh", systemImage: "exclamationmark.triangle").font(.subheadline)
                         }
                     }
+                    if let status {
+                        HStack {
+                            Text(status).font(.subheadline)
+                            Spacer()
+                            Button("Dismiss", systemImage: "xmark") { self.status = nil }.labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    if visible.isEmpty {
+                        ContentUnavailableView("You’re Caught Up", systemImage: "checkmark.circle",
+                                               description: Text("Pull down to check for new stories."))
+                            .listRowSeparator(.hidden)
+                    } else {
+                        ForEach(visible) { story in
+                            let busy = manager.importing.contains(story.link)
+                            FeedStoryRow(story: story, source: titles[story.feedURL] ?? "", busy: busy) { action in
+                                perform(action, story: story)
+                            }
+                            .disabled(busy)
+                            .swipeActions {
+                                Button("Dismiss", systemImage: "checkmark", role: .destructive) { manager.dismiss(story) }
+                                    .disabled(busy)
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Save", systemImage: "bookmark") { perform(.save, story: story) }.tint(.purple).disabled(busy)
+                            }
+                        }
+                    }
                 }
+                .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
             .refreshable { await manager.refresh() }

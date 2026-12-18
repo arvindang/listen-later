@@ -46,6 +46,7 @@ struct ManageFeedsView: View {
                     Button("Unfollow", systemImage: "trash", role: .destructive) { removing = feed }
                 }
             }
+            .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
         .overlay {
@@ -59,6 +60,7 @@ struct ManageFeedsView: View {
                 }
             }
         }
+        .ambientBackground()
         .navigationTitle("Manage Feeds")
         .refreshable { await manager.refresh() }
         .sheet(isPresented: $adding) { AddFeedView(manager: manager) }
