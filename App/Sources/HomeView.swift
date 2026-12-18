@@ -28,6 +28,7 @@ struct HomeView: View {
             Group {
                 if articles.isEmpty { EmptyLibrary { adding = true } } else { feed }
             }
+            .ambientBackground()
             .navigationTitle("Home")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {

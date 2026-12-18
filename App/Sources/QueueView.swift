@@ -10,6 +10,7 @@ struct QueueView: View {
             List {
                 if let playing = library.nowPlaying {
                     Section(library.isPlaying(playing) ? "Now Playing" : "Paused") { row(playing, number: nil) }
+                        .listRowBackground(Color.clear)
                 }
                 if !queue.isEmpty {
                     Section("Up Next · \(total)") {
@@ -19,6 +20,7 @@ struct QueueView: View {
                         }
                         .onMove(perform: library.move)
                     }
+                    .listRowBackground(Color.clear)
                 }
             }
             .listStyle(.plain)
@@ -29,6 +31,7 @@ struct QueueView: View {
                                            description: Text("Touch and hold an article, then choose Play Next or Play Last."))
                 }
             }
+            .ambientBackground()
             .navigationTitle("Queue")
             .toolbar {
                 if !queue.isEmpty {
