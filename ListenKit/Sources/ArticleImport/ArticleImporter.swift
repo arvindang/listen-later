@@ -16,7 +16,7 @@ public struct ImportedArticle: Sendable {
 }
 
 public enum ImportError: LocalizedError, Equatable {
-    case notAPage, unreachable(Int?), noText, missingPost, notAPDF, lockedPDF, noTextInPDF
+    case notAPage, unreachable(Int?), noText, missingPost, postsUnavailable, notAPDF, lockedPDF, noTextInPDF
 
     public var errorDescription: String? {
         switch self {
@@ -25,6 +25,7 @@ public enum ImportError: LocalizedError, Equatable {
         case .unreachable(nil): "The page couldn’t be reached."
         case .noText: "No article text was found on this page."
         case .missingPost: "This post is private, deleted or hidden from people who aren’t signed in."
+        case .postsUnavailable: "X posts can’t be loaded right now. Try again later."
         case .notAPDF: "This file isn’t a PDF Readio can open."
         case .lockedPDF: "This PDF is protected with a password."
         case .noTextInPDF: "No text was found in this PDF."
@@ -36,7 +37,7 @@ public enum ArticleImporter {
     private static let enoughWords = 150
     private static let largestPage = 8_000_000
     private static let largestPDF = 80_000_000
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 15
         c.timeoutIntervalForResource = 30
@@ -81,7 +82,7 @@ public enum ArticleImporter {
         return data
     }
 
-    private static func request(_ url: URL) -> URLRequest {
+    static func request(_ url: URL) -> URLRequest {
         var r = URLRequest(url: url)
         r.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         return r
